@@ -2,6 +2,8 @@ package com.orbit.app.feature.today
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.orbit.app.core.ai.OrbitAiRepository
+import com.orbit.app.core.ai.OrbitAiResponse
 import com.orbit.app.core.alarm.ReminderRepository
 import com.orbit.app.core.brief.DailyBriefRepository
 import com.orbit.app.core.brief.DailyBriefSnapshot
@@ -38,8 +40,15 @@ class TodayViewModel @Inject constructor(
     notificationRepository: NotificationRepository,
     dailyBriefRepository: DailyBriefRepository,
     private val preferencesRepository: PreferencesRepository,
-    private val widgetUpdater: NextRemindersWidgetUpdater
+    private val widgetUpdater: NextRemindersWidgetUpdater,
+    private val aiRepository: OrbitAiRepository
 ) : ViewModel() {
+
+    private val _aiLoading = MutableStateFlow(false)
+    val aiLoading: StateFlow<Boolean> = _aiLoading.asStateFlow()
+
+    private val _aiResponse = MutableStateFlow<OrbitAiResponse?>(null)
+    val aiResponse: StateFlow<OrbitAiResponse?> = _aiResponse.asStateFlow()
 
     private val _selectedDate = MutableStateFlow(LocalDate.now())
     val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
@@ -178,6 +187,15 @@ class TodayViewModel @Inject constructor(
     fun deleteReminder(id: Long) {
         viewModelScope.launch {
             reminderRepository.deleteReminder(id)
+        }
+    }
+
+    fun askOrbit(prompt: String) {
+        if (prompt.isBlank()) return
+        viewModelScope.launch {
+            _aiLoading.value = true
+            _aiResponse.value = aiRepository.ask(prompt)
+            _aiLoading.value = false
         }
     }
 }

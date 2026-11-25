@@ -10,9 +10,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.orbit.app.core.security.KeystoreCipher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
@@ -22,7 +24,8 @@ private val Context.orbitDataStore: DataStore<Preferences> by preferencesDataSto
 
 @Singleton
 class PreferencesRepository @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val keystoreCipher: KeystoreCipher
 ) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -34,6 +37,8 @@ class PreferencesRepository @Inject constructor(
         val NOTIFICATION_RETENTION_DAYS = intPreferencesKey("notification_retention_days")
         val CAPTURE_ALL_NOTIFICATIONS = booleanPreferencesKey("capture_all_notifications")
         val BRIEF_PERIOD_HOURS = intPreferencesKey("brief_period_hours")
+        val AI_CLOUD_ENABLED = booleanPreferencesKey("ai_cloud_enabled")
+        val ENCRYPTED_GROQ_API_KEY = stringPreferencesKey("encrypted_groq_api_key")
     }
 
     val appearanceSettings: Flow<AppearanceSettings> = context.orbitDataStore.data
@@ -57,7 +62,9 @@ class PreferencesRepository @Inject constructor(
                 reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false,
                 notificationRetentionDays = prefs[Keys.NOTIFICATION_RETENTION_DAYS] ?: 7,
                 captureAllNotifications = prefs[Keys.CAPTURE_ALL_NOTIFICATIONS] ?: false,
-                briefPeriodHours = prefs[Keys.BRIEF_PERIOD_HOURS] ?: 12
+                briefPeriodHours = prefs[Keys.BRIEF_PERIOD_HOURS] ?: 12,
+                aiCloudEnabled = prefs[Keys.AI_CLOUD_ENABLED] ?: false,
+                hasGroqApiKey = !prefs[Keys.ENCRYPTED_GROQ_API_KEY].isNullOrBlank()
             )
         }
 
@@ -102,5 +109,26 @@ class PreferencesRepository @Inject constructor(
 
     suspend fun setBriefPeriodHours(hours: Int) {
         context.orbitDataStore.edit { it[Keys.BRIEF_PERIOD_HOURS] = hours.coerceIn(1, 72) }
+    }
+
+    suspend fun setAiCloudEnabled(enabled: Boolean) {
+        context.orbitDataStore.edit { it[Keys.AI_CLOUD_ENABLED] = enabled }
+    }
+
+    suspend fun setGroqApiKey(rawKey: String) {
+        val trimmed = rawKey.trim()
+        context.orbitDataStore.edit {
+            if (trimmed.isEmpty()) {
+                it.remove(Keys.ENCRYPTED_GROQ_API_KEY)
+            } else {
+                it[Keys.ENCRYPTED_GROQ_API_KEY] = keystoreCipher.encrypt(trimmed)
+            }
+        }
+    }
+
+    suspend fun getDecryptedGroqApiKey(): String {
+        val prefs = context.orbitDataStore.data.first()
+        val encrypted = prefs[Keys.ENCRYPTED_GROQ_API_KEY].orEmpty()
+        return keystoreCipher.decrypt(encrypted)
     }
 }

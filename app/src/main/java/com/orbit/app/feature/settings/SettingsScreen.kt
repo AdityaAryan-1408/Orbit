@@ -32,17 +32,23 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.orbit.app.BuildConfig
 import com.orbit.app.core.datastore.AppearanceSettings
@@ -67,6 +73,8 @@ fun SettingsScreen(
     onGlassTierChange: (GlassTierPreference) -> Unit,
     onReduceTransparencyChange: (Boolean) -> Unit,
     onRetentionDaysChange: (Int) -> Unit,
+    onAiCloudEnabledChange: (Boolean) -> Unit,
+    onSaveGroqApiKey: (String) -> Unit,
     onExportBackupJson: suspend () -> String,
     onImportBackupJson: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -75,6 +83,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val colors = LocalOrbitColors.current
     val activeTier = LocalGlassTier.current
+    var groqKeyInput by remember { mutableStateOf("") }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -352,6 +361,100 @@ fun SettingsScreen(
                             )
                         )
                     }
+                }
+            }
+        }
+
+        // Intelligence & Groq AI
+        item {
+            SectionLabel("Intelligence & Groq AI")
+            Spacer(Modifier.height(8.dp))
+            GlassCard {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Enable Groq Cloud AI",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Off by default. Without a key, Orbit uses 100% offline on-device intelligence.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = settings.aiCloudEnabled,
+                            onCheckedChange = onAiCloudEnabledChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.onAccent,
+                                checkedTrackColor = colors.accent
+                            )
+                        )
+                    }
+
+                    Text(
+                        text = if (settings.hasGroqApiKey) {
+                            "Groq API Key: Saved & Keystore-encrypted"
+                        } else {
+                            "Groq API Key: Not set (optional)"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (settings.hasGroqApiKey) colors.secondaryMint else colors.textSecondary
+                    )
+
+                    OutlinedTextField(
+                        value = groqKeyInput,
+                        onValueChange = { groqKeyInput = it },
+                        label = { Text("Groq API Key (gsk_...)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (groqKeyInput.isNotBlank()) {
+                                    onSaveGroqApiKey(groqKeyInput)
+                                    groqKeyInput = ""
+                                }
+                            },
+                            enabled = groqKeyInput.isNotBlank(),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accent,
+                                contentColor = colors.onAccent
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Save Key")
+                        }
+                        if (settings.hasGroqApiKey) {
+                            OutlinedButton(
+                                onClick = { onSaveGroqApiKey("") },
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Clear Key")
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "Privacy: When Groq Cloud AI is enabled, only your prompt and summarized local Orbit items (habits, tasks, reminders, and brief notification titles) are sent to Groq.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
                 }
             }
         }

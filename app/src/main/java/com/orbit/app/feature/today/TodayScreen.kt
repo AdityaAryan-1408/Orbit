@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -84,6 +85,7 @@ fun TodayScreen(
     onOpenReliabilityCheck: () -> Unit,
     onOpenInbox: () -> Unit,
     onOpenDailyBrief: () -> Unit,
+    onOpenAssistant: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -134,6 +136,14 @@ fun TodayScreen(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TonalCircleButton(onClick = onOpenAssistant) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Orbit Assistant",
+                            tint = colors.accentText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     TonalCircleButton(onClick = onOpenInbox) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(

@@ -68,6 +68,17 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferencesRepository.setNotificationRetentionDays(days) }
     }
 
+    fun setAiCloudEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAiCloudEnabled(enabled) }
+    }
+
+    fun saveGroqApiKey(key: String) {
+        viewModelScope.launch {
+            preferencesRepository.setGroqApiKey(key)
+            _backupMessage.value = if (key.isBlank()) "Groq API key cleared" else "Groq API key encrypted & saved"
+        }
+    }
+
     suspend fun exportBackupJson(): String = backupManager.exportJson()
 
     fun importBackupJson(rawJson: String) {

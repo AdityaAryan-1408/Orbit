@@ -32,6 +32,7 @@ import com.orbit.app.core.designsystem.components.OrbitNavItem
 import com.orbit.app.core.designsystem.theme.LocalHazeState
 import com.orbit.app.feature.activity.ActivityScreen
 import com.orbit.app.feature.activity.ActivityViewModel
+import com.orbit.app.feature.ai.AskOrbitSheet
 import com.orbit.app.feature.brief.DailyBriefSheet
 import com.orbit.app.feature.focus.FocusScreen
 import com.orbit.app.feature.focus.FocusViewModel
@@ -80,11 +81,14 @@ fun OrbitRootScaffold(
     val reminders by todayViewModel.reminders.collectAsStateWithLifecycle()
     val inboxCount by todayViewModel.inboxCount.collectAsStateWithLifecycle()
     val dailyBrief by todayViewModel.dailyBrief.collectAsStateWithLifecycle()
+    val aiLoading by todayViewModel.aiLoading.collectAsStateWithLifecycle()
+    val aiResponse by todayViewModel.aiResponse.collectAsStateWithLifecycle()
     val backupMessage by settingsViewModel.backupMessage.collectAsStateWithLifecycle()
 
     var showQuickAdd by remember { mutableStateOf(false) }
     var showReliabilityCheck by remember { mutableStateOf(false) }
     var showDailyBrief by remember { mutableStateOf(false) }
+    var showAssistant by remember { mutableStateOf(false) }
 
     val navItems = remember {
         listOf<OrbitNavItem<OrbitRoute>>(
@@ -162,7 +166,8 @@ fun OrbitRootScaffold(
                         onDeleteReminder = todayViewModel::deleteReminder,
                         onOpenReliabilityCheck = { showReliabilityCheck = true },
                         onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
-                        onOpenDailyBrief = { showDailyBrief = true }
+                        onOpenDailyBrief = { showDailyBrief = true },
+                        onOpenAssistant = { showAssistant = true }
                     )
                 }
                 composable<OrbitRoute.Focus> {
@@ -184,6 +189,8 @@ fun OrbitRootScaffold(
                         onGlassTierChange = settingsViewModel::setGlassTierPreference,
                         onReduceTransparencyChange = settingsViewModel::setReduceTransparency,
                         onRetentionDaysChange = settingsViewModel::setNotificationRetentionDays,
+                        onAiCloudEnabledChange = settingsViewModel::setAiCloudEnabled,
+                        onSaveGroqApiKey = settingsViewModel::saveGroqApiKey,
                         onExportBackupJson = settingsViewModel::exportBackupJson,
                         onImportBackupJson = settingsViewModel::importBackupJson
                     )
@@ -237,6 +244,16 @@ fun OrbitRootScaffold(
             onPeriodChange = todayViewModel::setBriefPeriodHours,
             onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
             onDismiss = { showDailyBrief = false }
+        )
+    }
+
+    if (showAssistant) {
+        AskOrbitSheet(
+            isCloudConfigured = settings.aiCloudEnabled && settings.hasGroqApiKey,
+            isLoading = aiLoading,
+            response = aiResponse,
+            onAsk = todayViewModel::askOrbit,
+            onDismiss = { showAssistant = false }
         )
     }
 }
