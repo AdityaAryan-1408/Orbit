@@ -468,7 +468,7 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "Privacy: When Groq Cloud AI is enabled, only your prompt and summarized local Orbit items (habits, tasks, reminders, and brief notification titles) are sent to Groq.",
+                        text = "Privacy: When Groq Cloud AI is enabled, only your prompt and summarized local Orbit items (habits, tasks, reminders, and non-OTP notification titles) are sent to Groq. OTPs and verification codes are always filtered out.",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textSecondary
                     )
@@ -583,7 +583,7 @@ fun SettingsScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "Phase 1",
+                            text = "MVP Ready",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.secondaryMint
                         )

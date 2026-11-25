@@ -3,6 +3,7 @@ package com.orbit.app.core.ai
 import com.orbit.app.core.brief.DailyBriefRepository
 import com.orbit.app.core.database.TaskDao
 import com.orbit.app.core.datastore.PreferencesRepository
+import com.orbit.app.core.notifications.SensitiveContentFilter
 import com.orbit.app.core.planner.PlannerRepository
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -37,7 +38,12 @@ class OrbitAiRepository @Inject constructor(
         if (settings.aiCloudEnabled) {
             val apiKey = preferencesRepository.getDecryptedGroqApiKey()
             if (apiKey.isNotBlank()) {
-                val groqResult = groqProvider.answerWithKey(apiKey, prompt, context)
+                // Strip any OTP / verification-code notifications before sending context to Groq
+                val sanitizedNotifications = context.importantNotifications.filterNot {
+                    SensitiveContentFilter.containsOtpOrSecret(it.title, it.text)
+                }
+                val cloudContext = context.copy(importantNotifications = sanitizedNotifications)
+                val groqResult = groqProvider.answerWithKey(apiKey, prompt, cloudContext)
                 if (groqResult.isSuccess) {
                     return groqResult.getOrThrow()
                 }
