@@ -73,6 +73,52 @@ private val MIGRATION_2_3: Migration = object : Migration(2, 3) {
     }
 }
 
+private val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `reminders` ADD COLUMN `snoozeChallengeType` TEXT NOT NULL DEFAULT 'NONE'"
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `habits` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `title` TEXT NOT NULL,
+                `category` TEXT NOT NULL,
+                `targetCount` INTEGER NOT NULL,
+                `unitLabel` TEXT NOT NULL,
+                `colorArgb` INTEGER NOT NULL,
+                `repeatDaysMask` INTEGER NOT NULL,
+                `isArchived` INTEGER NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `habit_logs` (
+                `habitId` INTEGER NOT NULL,
+                `dateEpochDay` INTEGER NOT NULL,
+                `completedCount` INTEGER NOT NULL,
+                PRIMARY KEY(`habitId`, `dateEpochDay`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `tasks` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `title` TEXT NOT NULL,
+                `notes` TEXT NOT NULL,
+                `dueDateEpochDay` INTEGER NOT NULL,
+                `isCompleted` INTEGER NOT NULL,
+                `completedAtEpochMs` INTEGER,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -87,7 +133,7 @@ object DatabaseModule {
             OrbitDatabase::class.java,
             "orbit.db"
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 
@@ -99,4 +145,10 @@ object DatabaseModule {
 
     @Provides
     fun provideNotificationDao(database: OrbitDatabase): NotificationDao = database.notificationDao()
+
+    @Provides
+    fun provideHabitDao(database: OrbitDatabase): HabitDao = database.habitDao()
+
+    @Provides
+    fun provideTaskDao(database: OrbitDatabase): TaskDao = database.taskDao()
 }

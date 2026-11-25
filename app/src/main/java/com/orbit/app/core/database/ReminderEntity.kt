@@ -14,6 +14,12 @@ enum class RecurrenceType {
     CUSTOM_DAYS
 }
 
+enum class SnoozeChallengeType(val label: String) {
+    NONE("Off"),
+    MATH("Math"),
+    MEMORY("Memory")
+}
+
 @Entity(tableName = "reminders")
 data class ReminderEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -26,6 +32,7 @@ data class ReminderEntity(
     val recurrenceDaysMask: Int = 0,
     val isEnabled: Boolean = true,
     val snoozeMinutes: Int = 10,
+    val snoozeChallengeType: SnoozeChallengeType = SnoozeChallengeType.NONE,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val lastFiredAtEpochMs: Long? = null
 )

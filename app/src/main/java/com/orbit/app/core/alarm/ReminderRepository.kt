@@ -4,6 +4,7 @@ import com.orbit.app.core.database.RecurrenceCalculator
 import com.orbit.app.core.database.RecurrenceType
 import com.orbit.app.core.database.ReminderDao
 import com.orbit.app.core.database.ReminderEntity
+import com.orbit.app.core.database.SnoozeChallengeType
 import com.orbit.app.widget.NextRemindersWidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -24,7 +25,8 @@ class ReminderRepository @Inject constructor(
         isAlarm: Boolean,
         recurrence: RecurrenceType = RecurrenceType.NONE,
         recurrenceDaysMask: Int = 0,
-        snoozeMinutes: Int = 10
+        snoozeMinutes: Int = 10,
+        snoozeChallengeType: SnoozeChallengeType = SnoozeChallengeType.NONE
     ): Long {
         val entity = ReminderEntity(
             title = title.trim(),
@@ -34,7 +36,8 @@ class ReminderRepository @Inject constructor(
             recurrence = recurrence,
             recurrenceDaysMask = recurrenceDaysMask,
             isEnabled = true,
-            snoozeMinutes = snoozeMinutes
+            snoozeMinutes = snoozeMinutes,
+            snoozeChallengeType = snoozeChallengeType
         )
         val id = reminderDao.insert(entity)
         alarmScheduler.schedule(entity.copy(id = id))

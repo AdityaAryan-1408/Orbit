@@ -34,6 +34,20 @@ class OrbitTypeConverters {
     @TypeConverter
     fun toRecurrenceType(value: String): RecurrenceType =
         runCatching { RecurrenceType.valueOf(value) }.getOrDefault(RecurrenceType.NONE)
+
+    @TypeConverter
+    fun fromSnoozeChallengeType(value: SnoozeChallengeType): String = value.name
+
+    @TypeConverter
+    fun toSnoozeChallengeType(value: String): SnoozeChallengeType =
+        runCatching { SnoozeChallengeType.valueOf(value) }.getOrDefault(SnoozeChallengeType.NONE)
+
+    @TypeConverter
+    fun fromHabitCategory(value: HabitCategory): String = value.name
+
+    @TypeConverter
+    fun toHabitCategory(value: String): HabitCategory =
+        runCatching { HabitCategory.valueOf(value) }.getOrDefault(HabitCategory.HEALTH)
 }
 
 @Database(
@@ -41,9 +55,12 @@ class OrbitTypeConverters {
         AppMetadataEntity::class,
         ReminderEntity::class,
         CapturedNotificationEntity::class,
-        AppNotificationRuleEntity::class
+        AppNotificationRuleEntity::class,
+        HabitEntity::class,
+        HabitLogEntity::class,
+        TaskEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(OrbitTypeConverters::class)
@@ -51,4 +68,6 @@ abstract class OrbitDatabase : RoomDatabase() {
     abstract fun appMetadataDao(): AppMetadataDao
     abstract fun reminderDao(): ReminderDao
     abstract fun notificationDao(): NotificationDao
+    abstract fun habitDao(): HabitDao
+    abstract fun taskDao(): TaskDao
 }

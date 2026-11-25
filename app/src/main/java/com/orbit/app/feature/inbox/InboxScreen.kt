@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -303,8 +301,7 @@ fun InboxScreen(
             items(notifications, key = { it.id }) { item ->
                 NotificationCard(
                     item = item,
-                    onArchive = { viewModel.archive(item.id) },
-                    onExcludeApp = { viewModel.excludeApp(item.packageName, item.appName, true) }
+                    onArchive = { viewModel.archive(item.id) }
                 )
             }
         }
@@ -314,8 +311,7 @@ fun InboxScreen(
 @Composable
 private fun NotificationCard(
     item: CapturedNotificationEntity,
-    onArchive: () -> Unit,
-    onExcludeApp: () -> Unit
+    onArchive: () -> Unit
 ) {
     val colors = LocalOrbitColors.current
     val timeText = remember(item.postedAtEpochMs) {
@@ -378,21 +374,15 @@ private fun NotificationCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onExcludeApp) {
+                TextButton(onClick = onArchive) {
                     Icon(
-                        imageVector = Icons.Rounded.Block,
+                        imageVector = Icons.Rounded.Done,
                         contentDescription = null,
+                        tint = colors.secondaryMint,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.size(4.dp))
-                    Text("Exclude app")
-                }
-                IconButton(onClick = onArchive) {
-                    Icon(
-                        imageVector = Icons.Rounded.Done,
-                        contentDescription = "Archive",
-                        tint = colors.secondaryMint
-                    )
+                    Text("Mark done", color = colors.secondaryMint)
                 }
             }
         }

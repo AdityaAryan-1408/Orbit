@@ -5,31 +5,58 @@ import androidx.lifecycle.viewModelScope
 import com.orbit.app.core.alarm.ReminderRepository
 import com.orbit.app.core.brief.DailyBriefRepository
 import com.orbit.app.core.brief.DailyBriefSnapshot
+import com.orbit.app.core.database.HabitCategory
+import com.orbit.app.core.database.HabitEntity
 import com.orbit.app.core.database.RecurrenceType
 import com.orbit.app.core.database.ReminderEntity
+import com.orbit.app.core.database.SnoozeChallengeType
+import com.orbit.app.core.database.TaskEntity
 import com.orbit.app.core.datastore.PreferencesRepository
 import com.orbit.app.core.notifications.NotificationRepository
+import com.orbit.app.core.planner.HabitWithProgress
+import com.orbit.app.core.planner.PlannerRepository
 import com.orbit.app.widget.NextRemindersWidgetUpdater
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     private val reminderRepository: ReminderRepository,
+    private val plannerRepository: PlannerRepository,
     notificationRepository: NotificationRepository,
     dailyBriefRepository: DailyBriefRepository,
     private val preferencesRepository: PreferencesRepository,
     private val widgetUpdater: NextRemindersWidgetUpdater
 ) : ViewModel() {
+
+    private val _selectedDate = MutableStateFlow(LocalDate.now())
+    val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
+
+    val habits: StateFlow<List<HabitWithProgress>> = _selectedDate
+        .flatMapLatest { date -> plannerRepository.observeHabitsForDate(date) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val tasks: StateFlow<List<TaskEntity>> = plannerRepository.tasks.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
 
     val reminders: StateFlow<List<ReminderEntity>> = reminderRepository.reminders.stateIn(
         scope = viewModelScope,
@@ -60,6 +87,52 @@ class TodayViewModel @Inject constructor(
             )
         )
 
+    fun selectDate(date: LocalDate) {
+        _selectedDate.value = date
+    }
+
+    fun incrementHabit(habit: HabitEntity) {
+        viewModelScope.launch {
+            plannerRepository.incrementHabit(habit, _selectedDate.value)
+        }
+    }
+
+    fun createHabit(
+        title: String,
+        category: HabitCategory,
+        targetCount: Int,
+        unitLabel: String,
+        colorArgb: Long,
+        repeatDaysMask: Int
+    ) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            plannerRepository.createHabit(
+                title = title,
+                category = category,
+                targetCount = targetCount,
+                unitLabel = unitLabel,
+                colorArgb = colorArgb,
+                repeatDaysMask = repeatDaysMask
+            )
+        }
+    }
+
+    fun createTask(title: String, notes: String) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            plannerRepository.createTask(title = title, notes = notes, dueDate = _selectedDate.value)
+        }
+    }
+
+    fun toggleTask(task: TaskEntity) {
+        viewModelScope.launch { plannerRepository.toggleTask(task) }
+    }
+
+    fun deleteTask(taskId: Long) {
+        viewModelScope.launch { plannerRepository.deleteTask(taskId) }
+    }
+
     fun setBriefPeriodHours(hours: Int) {
         viewModelScope.launch {
             preferencesRepository.setBriefPeriodHours(hours)
@@ -73,7 +146,8 @@ class TodayViewModel @Inject constructor(
         triggerAtEpochMs: Long,
         isAlarm: Boolean,
         recurrence: RecurrenceType,
-        recurrenceDaysMask: Int
+        recurrenceDaysMask: Int,
+        snoozeChallengeType: SnoozeChallengeType = SnoozeChallengeType.NONE
     ) {
         if (title.isBlank()) return
         viewModelScope.launch {
@@ -83,7 +157,8 @@ class TodayViewModel @Inject constructor(
                 triggerAtEpochMs = triggerAtEpochMs,
                 isAlarm = isAlarm,
                 recurrence = recurrence,
-                recurrenceDaysMask = recurrenceDaysMask
+                recurrenceDaysMask = recurrenceDaysMask,
+                snoozeChallengeType = snoozeChallengeType
             )
         }
     }

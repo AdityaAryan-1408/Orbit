@@ -1,6 +1,8 @@
 package com.orbit.app.feature.today
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -38,26 +41,43 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.orbit.app.core.brief.DailyBriefSnapshot
+import com.orbit.app.core.database.HabitEntity
 import com.orbit.app.core.database.RecurrenceType
 import com.orbit.app.core.database.ReminderEntity
+import com.orbit.app.core.database.SnoozeChallengeType
+import com.orbit.app.core.database.TaskEntity
 import com.orbit.app.core.designsystem.components.GlassCard
+import com.orbit.app.core.designsystem.components.ProgressRing
 import com.orbit.app.core.designsystem.components.TonalCircleButton
 import com.orbit.app.core.designsystem.theme.LocalOrbitColors
+import com.orbit.app.core.planner.HabitWithProgress
 import com.orbit.app.feature.reminders.ReliabilityChecker
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun TodayScreen(
+    selectedDate: LocalDate,
+    habits: List<HabitWithProgress>,
+    tasks: List<TaskEntity>,
     reminders: List<ReminderEntity>,
     inboxCount: Int,
     dailyBrief: DailyBriefSnapshot,
+    onSelectDate: (LocalDate) -> Unit,
+    onIncrementHabit: (HabitEntity) -> Unit,
+    onToggleTask: (TaskEntity) -> Unit,
+    onDeleteTask: (Long) -> Unit,
     onToggleReminder: (ReminderEntity, Boolean) -> Unit,
     onDeleteReminder: (Long) -> Unit,
     onOpenReliabilityCheck: () -> Unit,
@@ -73,8 +93,13 @@ fun TodayScreen(
         reliabilityStatus = ReliabilityChecker.check(context)
     }
 
-    val todayFormatted = remember {
-        java.time.LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
+    val weekDays = remember {
+        val monday = LocalDate.now().with(DayOfWeek.MONDAY)
+        (0..6).map { monday.plusDays(it.toLong()) }
+    }
+
+    val selectedFormatted = remember(selectedDate) {
+        selectedDate.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
     }
 
     LazyColumn(
@@ -139,80 +164,265 @@ fun TodayScreen(
             }
         }
 
-        // Greeting
+        // Greeting + Weekday Date Strip
         item {
-            Column {
-                Text(
-                    text = todayFormatted,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
-                )
-                Text(
-                    text = "Today's Orbit",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = colors.textPrimary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column {
+                    Text(
+                        text = selectedFormatted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        text = "Today's Orbit",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.textPrimary
+                    )
+                }
+
+                GlassCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        weekDays.forEach { day ->
+                            val isSelected = day == selectedDate
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (isSelected) colors.accent else Color.Transparent)
+                                    .clickable(role = Role.Tab) { onSelectDate(day) }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = day.dayOfWeek.name.take(3).lowercase()
+                                        .replaceFirstChar { it.uppercase() },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) colors.onAccent else colors.textSecondary
+                                )
+                                Text(
+                                    text = day.dayOfMonth.toString(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (isSelected) colors.onAccent else colors.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        // Reliability Check Banner
-        item {
-            GlassCard(
-                onClick = onOpenReliabilityCheck,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        // Reliability Check Banner (only emphasized if action needed)
+        if (!reliabilityStatus.allOptimal) {
+            item {
+                GlassCard(
+                    onClick = onOpenReliabilityCheck,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (reliabilityStatus.allOptimal) {
-                                    colors.secondaryMintContainer
-                                } else {
-                                    colors.accentContainer
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (reliabilityStatus.allOptimal) {
-                                Icons.Rounded.CheckCircle
-                            } else {
-                                Icons.Rounded.NotificationsNone
-                            },
-                            contentDescription = null,
-                            tint = if (reliabilityStatus.allOptimal) {
-                                colors.secondaryMint
-                            } else {
-                                colors.accentText
-                            },
-                            modifier = Modifier.size(20.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(colors.accentContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsNone,
+                                contentDescription = null,
+                                tint = colors.accentText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Reliability Check Needed",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Tap to grant permissions for dependable alarms",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Today's Habits Card
+        item {
+            GlassCard {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Habits",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.textPrimary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.accentContainer)
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                            ) {
+                                val doneCount = habits.count { it.isCompleted }
+                                Text(
+                                    text = "$doneCount of ${habits.size}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onAccentContainer
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Tap to log",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+
+                    if (habits.isEmpty()) {
                         Text(
-                            text = if (reliabilityStatus.allOptimal) {
-                                "Alarms & Notifications Ready"
-                            } else {
-                                "Reliability Check Needed"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary
-                        )
-                        Text(
-                            text = if (reliabilityStatus.allOptimal) {
-                                "Exact alarms, notifications & battery OK"
-                            } else {
-                                "Tap to grant permissions for dependable delivery"
-                            },
+                            text = "No habits scheduled for this day — tap + to create one.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary
                         )
+                    } else {
+                        habits.forEach { item ->
+                            val habitColor = Color(item.habit.colorArgb)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(colors.surfaceSubtle.copy(alpha = 0.7f))
+                                    .clickable { onIncrementHabit(item.habit) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(habitColor)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.habit.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = if (item.isCompleted) {
+                                            "Completed"
+                                        } else {
+                                            "${item.completedCount} of ${item.habit.targetCount} ${item.habit.unitLabel}"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                                ProgressRing(
+                                    progress = item.progress,
+                                    ringColor = habitColor,
+                                    label = if (item.isCompleted) "✓" else "${(item.progress * 100).toInt()}%"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tasks Section
+        if (tasks.isNotEmpty()) {
+            item {
+                GlassCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Tasks",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary
+                        )
+                        tasks.forEach { task ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.surfaceSubtle.copy(alpha = 0.65f))
+                                    .clickable { onToggleTask(task) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (task.isCompleted) colors.secondaryMint else Color.Transparent
+                                        )
+                                        .border(
+                                            1.5.dp,
+                                            if (task.isCompleted) colors.secondaryMint else colors.textSecondary,
+                                            RoundedCornerShape(8.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (task.isCompleted) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = task.title,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            textDecoration = if (task.isCompleted) {
+                                                TextDecoration.LineThrough
+                                            } else {
+                                                TextDecoration.None
+                                            }
+                                        ),
+                                        color = if (task.isCompleted) colors.textSecondary else colors.textPrimary
+                                    )
+                                    if (task.notes.isNotBlank()) {
+                                        Text(
+                                            text = task.notes,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { onDeleteTask(task.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete task",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -339,6 +549,11 @@ private fun ReminderItemCard(
         RecurrenceType.WEEKLY -> "Weekly"
         RecurrenceType.CUSTOM_DAYS -> "Custom"
     }
+    val challengeSuffix = if (reminder.snoozeChallengeType != SnoozeChallengeType.NONE) {
+        " • ${reminder.snoozeChallengeType.label}"
+    } else {
+        ""
+    }
 
     GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
         Row(
@@ -369,7 +584,7 @@ private fun ReminderItemCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "$timeText • $recurrenceLabel",
+                    text = "$timeText • $recurrenceLabel$challengeSuffix",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )

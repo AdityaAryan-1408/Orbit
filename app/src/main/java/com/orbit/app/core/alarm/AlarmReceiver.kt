@@ -15,6 +15,7 @@ import com.orbit.app.R
 import com.orbit.app.core.database.RecurrenceCalculator
 import com.orbit.app.core.database.ReminderDao
 import com.orbit.app.core.database.ReminderEntity
+import com.orbit.app.core.database.SnoozeChallengeType
 import com.orbit.app.feature.reminders.AlarmRingActivity
 import com.orbit.app.widget.NextRemindersWidgetUpdater
 import dagger.hilt.android.AndroidEntryPoint
@@ -40,7 +41,10 @@ class AlarmReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     ACTION_TRIGGER -> handleTrigger(context, reminderId)
-                    ACTION_SNOOZE -> handleSnooze(context, reminderId)
+                    ACTION_SNOOZE -> {
+                        val solved = intent.getBooleanExtra(EXTRA_CHALLENGE_SOLVED, false)
+                        handleSnooze(context, reminderId, solved)
+                    }
                     ACTION_DISMISS -> handleDismiss(context, reminderId)
                 }
             } finally {
@@ -76,11 +80,24 @@ class AlarmReceiver : BroadcastReceiver() {
         widgetUpdater.requestUpdate()
     }
 
-    private suspend fun handleSnooze(context: Context, reminderId: Long) {
+    private suspend fun handleSnooze(context: Context, reminderId: Long, challengeSolved: Boolean) {
+        val reminder = reminderDao.getById(reminderId) ?: return
+        if (reminder.snoozeChallengeType != SnoozeChallengeType.NONE && !challengeSolved) {
+            val challengeIntent = Intent(context, AlarmRingActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_REMINDER_ID, reminder.id)
+                putExtra(AlarmRingActivity.EXTRA_TITLE, reminder.title)
+                putExtra(AlarmRingActivity.EXTRA_SNOOZE_MINUTES, reminder.snoozeMinutes)
+                putExtra(AlarmRingActivity.EXTRA_CHALLENGE_TYPE, reminder.snoozeChallengeType.name)
+                putExtra(AlarmRingActivity.EXTRA_START_IN_CHALLENGE, true)
+            }
+            context.startActivity(challengeIntent)
+            return
+        }
+
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(reminderId.toInt())
 
-        val reminder = reminderDao.getById(reminderId) ?: return
         val snoozeAt = System.currentTimeMillis() + reminder.snoozeMinutes * 60_000L
         val updated = reminder.copy(isEnabled = true, triggerAtEpochMs = snoozeAt)
         reminderDao.update(updated)
@@ -167,6 +184,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     putExtra(EXTRA_REMINDER_ID, reminder.id)
                     putExtra(AlarmRingActivity.EXTRA_TITLE, reminder.title)
                     putExtra(AlarmRingActivity.EXTRA_SNOOZE_MINUTES, reminder.snoozeMinutes)
+                    putExtra(AlarmRingActivity.EXTRA_CHALLENGE_TYPE, reminder.snoozeChallengeType.name)
                 }
                 val fsiPendingIntent = PendingIntent.getActivity(
                     context,
@@ -186,5 +204,6 @@ class AlarmReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE = "com.orbit.app.action.SNOOZE_REMINDER"
         const val ACTION_DISMISS = "com.orbit.app.action.DISMISS_REMINDER"
         const val EXTRA_REMINDER_ID = "extra_reminder_id"
+        const val EXTRA_CHALLENGE_SOLVED = "extra_challenge_solved"
     }
 }

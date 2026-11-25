@@ -31,6 +31,7 @@ import com.orbit.app.core.designsystem.components.OrbitBackdrop
 import com.orbit.app.core.designsystem.components.OrbitNavItem
 import com.orbit.app.core.designsystem.theme.LocalHazeState
 import com.orbit.app.feature.activity.ActivityScreen
+import com.orbit.app.feature.activity.ActivityViewModel
 import com.orbit.app.feature.brief.DailyBriefSheet
 import com.orbit.app.feature.focus.FocusScreen
 import com.orbit.app.feature.inbox.InboxScreen
@@ -72,6 +73,9 @@ fun OrbitRootScaffold(
     val hazeState = LocalHazeState.current
 
     val todayViewModel: TodayViewModel = hiltViewModel()
+    val selectedDate by todayViewModel.selectedDate.collectAsStateWithLifecycle()
+    val habits by todayViewModel.habits.collectAsStateWithLifecycle()
+    val tasks by todayViewModel.tasks.collectAsStateWithLifecycle()
     val reminders by todayViewModel.reminders.collectAsStateWithLifecycle()
     val inboxCount by todayViewModel.inboxCount.collectAsStateWithLifecycle()
     val dailyBrief by todayViewModel.dailyBrief.collectAsStateWithLifecycle()
@@ -142,9 +146,16 @@ fun OrbitRootScaffold(
             ) {
                 composable<OrbitRoute.Today> {
                     TodayScreen(
+                        selectedDate = selectedDate,
+                        habits = habits,
+                        tasks = tasks,
                         reminders = reminders,
                         inboxCount = inboxCount,
                         dailyBrief = dailyBrief,
+                        onSelectDate = todayViewModel::selectDate,
+                        onIncrementHabit = todayViewModel::incrementHabit,
+                        onToggleTask = todayViewModel::toggleTask,
+                        onDeleteTask = todayViewModel::deleteTask,
                         onToggleReminder = todayViewModel::toggleReminder,
                         onDeleteReminder = todayViewModel::deleteReminder,
                         onOpenReliabilityCheck = { showReliabilityCheck = true },
@@ -153,7 +164,11 @@ fun OrbitRootScaffold(
                     )
                 }
                 composable<OrbitRoute.Focus> { FocusScreen() }
-                composable<OrbitRoute.Activity> { ActivityScreen() }
+                composable<OrbitRoute.Activity> {
+                    val activityViewModel: ActivityViewModel = hiltViewModel()
+                    val summary by activityViewModel.summary.collectAsStateWithLifecycle()
+                    ActivityScreen(summary = summary)
+                }
                 composable<OrbitRoute.Settings> {
                     SettingsScreen(
                         settings = settings,
@@ -198,7 +213,9 @@ fun OrbitRootScaffold(
     if (showQuickAdd) {
         QuickAddReminderSheet(
             onDismiss = { showQuickAdd = false },
-            onCreate = todayViewModel::createReminder
+            onCreateHabit = todayViewModel::createHabit,
+            onCreateTask = todayViewModel::createTask,
+            onCreateReminder = todayViewModel::createReminder
         )
     }
 
