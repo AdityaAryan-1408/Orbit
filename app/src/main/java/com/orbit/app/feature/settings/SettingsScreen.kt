@@ -67,6 +67,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     settings: AppearanceSettings,
     backupMessage: String?,
+    groqTestMessage: String?,
     onThemeModeChange: (ThemeMode) -> Unit,
     onAccentSelect: (com.orbit.app.core.datastore.AccentSwatch) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
@@ -75,6 +76,7 @@ fun SettingsScreen(
     onRetentionDaysChange: (Int) -> Unit,
     onAiCloudEnabledChange: (Boolean) -> Unit,
     onSaveGroqApiKey: (String) -> Unit,
+    onTestGroqApiKey: () -> Unit,
     onExportBackupJson: suspend () -> String,
     onImportBackupJson: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -441,13 +443,28 @@ fun SettingsScreen(
                         }
                         if (settings.hasGroqApiKey) {
                             OutlinedButton(
+                                onClick = onTestGroqApiKey,
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Test Key")
+                            }
+                            OutlinedButton(
                                 onClick = { onSaveGroqApiKey("") },
                                 shape = CircleShape,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Clear Key")
+                                Text("Clear")
                             }
                         }
+                    }
+
+                    if (groqTestMessage != null) {
+                        Text(
+                            text = groqTestMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accentText
+                        )
                     }
 
                     Text(

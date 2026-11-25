@@ -2,6 +2,7 @@ package com.orbit.app.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.orbit.app.core.ai.GroqAiProvider
 import com.orbit.app.core.backup.OrbitBackupManager
 import com.orbit.app.core.datastore.AccentSwatch
 import com.orbit.app.core.datastore.AppearanceSettings
@@ -22,11 +23,15 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val widgetUpdater: NextRemindersWidgetUpdater,
-    private val backupManager: OrbitBackupManager
+    private val backupManager: OrbitBackupManager,
+    private val groqAiProvider: GroqAiProvider
 ) : ViewModel() {
 
     private val _backupMessage = MutableStateFlow<String?>(null)
     val backupMessage: StateFlow<String?> = _backupMessage.asStateFlow()
+
+    private val _groqTestMessage = MutableStateFlow<String?>(null)
+    val groqTestMessage: StateFlow<String?> = _groqTestMessage.asStateFlow()
 
     val appearanceSettings: StateFlow<AppearanceSettings> =
         preferencesRepository.appearanceSettings.stateIn(
@@ -75,7 +80,26 @@ class SettingsViewModel @Inject constructor(
     fun saveGroqApiKey(key: String) {
         viewModelScope.launch {
             preferencesRepository.setGroqApiKey(key)
-            _backupMessage.value = if (key.isBlank()) "Groq API key cleared" else "Groq API key encrypted & saved"
+            if (key.isNotBlank()) {
+                preferencesRepository.setAiCloudEnabled(true)
+                _groqTestMessage.value = "Key saved & Groq Cloud AI enabled"
+            } else {
+                _groqTestMessage.value = "Groq API key cleared"
+            }
+        }
+    }
+
+    fun testGroqApiKey() {
+        viewModelScope.launch {
+            _groqTestMessage.value = "Testing Groq connection..."
+            val key = preferencesRepository.getDecryptedGroqApiKey()
+            if (key.isBlank()) {
+                _groqTestMessage.value = "No saved API key found"
+                return@launch
+            }
+            groqAiProvider.testKey(key)
+                .onSuccess { msg -> _groqTestMessage.value = msg }
+                .onFailure { err -> _groqTestMessage.value = "Failed: ${err.message}" }
         }
     }
 

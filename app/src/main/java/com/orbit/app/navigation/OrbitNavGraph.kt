@@ -84,6 +84,7 @@ fun OrbitRootScaffold(
     val aiLoading by todayViewModel.aiLoading.collectAsStateWithLifecycle()
     val aiResponse by todayViewModel.aiResponse.collectAsStateWithLifecycle()
     val backupMessage by settingsViewModel.backupMessage.collectAsStateWithLifecycle()
+    val groqTestMessage by settingsViewModel.groqTestMessage.collectAsStateWithLifecycle()
 
     var showQuickAdd by remember { mutableStateOf(false) }
     var showReliabilityCheck by remember { mutableStateOf(false) }
@@ -183,6 +184,7 @@ fun OrbitRootScaffold(
                     SettingsScreen(
                         settings = settings,
                         backupMessage = backupMessage,
+                        groqTestMessage = groqTestMessage,
                         onThemeModeChange = settingsViewModel::setThemeMode,
                         onAccentSelect = settingsViewModel::setAccentPreset,
                         onDynamicColorChange = settingsViewModel::setUseDynamicColor,
@@ -191,6 +193,7 @@ fun OrbitRootScaffold(
                         onRetentionDaysChange = settingsViewModel::setNotificationRetentionDays,
                         onAiCloudEnabledChange = settingsViewModel::setAiCloudEnabled,
                         onSaveGroqApiKey = settingsViewModel::saveGroqApiKey,
+                        onTestGroqApiKey = settingsViewModel::testGroqApiKey,
                         onExportBackupJson = settingsViewModel::exportBackupJson,
                         onImportBackupJson = settingsViewModel::importBackupJson
                     )

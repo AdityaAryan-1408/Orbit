@@ -176,9 +176,9 @@ fun AskOrbitSheet(
                         )
                         if (response.fallbackReason != null) {
                             Text(
-                                text = "Offline fallback used",
+                                text = "Fallback: ${response.fallbackReason}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }

@@ -57,6 +57,8 @@ class GroqAiProvider @Inject constructor() {
                 doOutput = true
                 setRequestProperty("Authorization", "Bearer $apiKey")
                 setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "OrbitAndroid/1.0")
             }
 
             val body = GroqChatRequest(
@@ -90,6 +92,27 @@ class GroqAiProvider @Inject constructor() {
                 ?: error("Empty Groq response")
 
             OrbitAiResponse(answer = content, source = OrbitAiSource.GROQ_CLOUD)
+        }
+    }
+
+    suspend fun testKey(apiKey: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = URL("https://api.groq.com/openai/v1/models")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("Authorization", "Bearer $apiKey")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "OrbitAndroid/1.0")
+            }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                "Connected to Groq API (HTTP $code)"
+            } else {
+                val err = conn.errorStream?.bufferedReader()?.readText().orEmpty()
+                error("HTTP $code: ${err.take(120)}")
+            }
         }
     }
 
