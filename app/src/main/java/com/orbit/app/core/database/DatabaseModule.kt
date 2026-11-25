@@ -119,6 +119,24 @@ private val MIGRATION_3_4: Migration = object : Migration(3, 4) {
     }
 }
 
+private val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `focus_sessions` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `label` TEXT NOT NULL,
+                `plannedDurationSeconds` INTEGER NOT NULL,
+                `elapsedSeconds` INTEGER NOT NULL,
+                `status` TEXT NOT NULL,
+                `startedAtEpochMs` INTEGER NOT NULL,
+                `endedAtEpochMs` INTEGER
+            )
+            """.trimIndent()
+        )
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -133,7 +151,7 @@ object DatabaseModule {
             OrbitDatabase::class.java,
             "orbit.db"
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
     }
 
@@ -151,4 +169,7 @@ object DatabaseModule {
 
     @Provides
     fun provideTaskDao(database: OrbitDatabase): TaskDao = database.taskDao()
+
+    @Provides
+    fun provideFocusDao(database: OrbitDatabase): FocusDao = database.focusDao()
 }

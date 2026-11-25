@@ -48,6 +48,13 @@ class OrbitTypeConverters {
     @TypeConverter
     fun toHabitCategory(value: String): HabitCategory =
         runCatching { HabitCategory.valueOf(value) }.getOrDefault(HabitCategory.HEALTH)
+
+    @TypeConverter
+    fun fromFocusSessionStatus(value: FocusSessionStatus): String = value.name
+
+    @TypeConverter
+    fun toFocusSessionStatus(value: String): FocusSessionStatus =
+        runCatching { FocusSessionStatus.valueOf(value) }.getOrDefault(FocusSessionStatus.COMPLETED)
 }
 
 @Database(
@@ -58,9 +65,10 @@ class OrbitTypeConverters {
         AppNotificationRuleEntity::class,
         HabitEntity::class,
         HabitLogEntity::class,
-        TaskEntity::class
+        TaskEntity::class,
+        FocusSessionEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(OrbitTypeConverters::class)
@@ -70,4 +78,5 @@ abstract class OrbitDatabase : RoomDatabase() {
     abstract fun notificationDao(): NotificationDao
     abstract fun habitDao(): HabitDao
     abstract fun taskDao(): TaskDao
+    abstract fun focusDao(): FocusDao
 }

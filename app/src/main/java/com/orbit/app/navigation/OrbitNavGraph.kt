@@ -34,6 +34,7 @@ import com.orbit.app.feature.activity.ActivityScreen
 import com.orbit.app.feature.activity.ActivityViewModel
 import com.orbit.app.feature.brief.DailyBriefSheet
 import com.orbit.app.feature.focus.FocusScreen
+import com.orbit.app.feature.focus.FocusViewModel
 import com.orbit.app.feature.inbox.InboxScreen
 import com.orbit.app.feature.inbox.InboxViewModel
 import com.orbit.app.feature.reminders.QuickAddReminderSheet
@@ -154,6 +155,7 @@ fun OrbitRootScaffold(
                         dailyBrief = dailyBrief,
                         onSelectDate = todayViewModel::selectDate,
                         onIncrementHabit = todayViewModel::incrementHabit,
+                        onArchiveHabit = todayViewModel::archiveHabit,
                         onToggleTask = todayViewModel::toggleTask,
                         onDeleteTask = todayViewModel::deleteTask,
                         onToggleReminder = todayViewModel::toggleReminder,
@@ -163,7 +165,10 @@ fun OrbitRootScaffold(
                         onOpenDailyBrief = { showDailyBrief = true }
                     )
                 }
-                composable<OrbitRoute.Focus> { FocusScreen() }
+                composable<OrbitRoute.Focus> {
+                    val focusViewModel: FocusViewModel = hiltViewModel()
+                    FocusScreen(viewModel = focusViewModel)
+                }
                 composable<OrbitRoute.Activity> {
                     val activityViewModel: ActivityViewModel = hiltViewModel()
                     val summary by activityViewModel.summary.collectAsStateWithLifecycle()

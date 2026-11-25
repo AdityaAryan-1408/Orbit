@@ -76,6 +76,7 @@ fun TodayScreen(
     dailyBrief: DailyBriefSnapshot,
     onSelectDate: (LocalDate) -> Unit,
     onIncrementHabit: (HabitEntity) -> Unit,
+    onArchiveHabit: (Long) -> Unit,
     onToggleTask: (TaskEntity) -> Unit,
     onDeleteTask: (Long) -> Unit,
     onToggleReminder: (ReminderEntity, Boolean) -> Unit,
@@ -311,7 +312,7 @@ fun TodayScreen(
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(colors.surfaceSubtle.copy(alpha = 0.7f))
                                     .clickable { onIncrementHabit(item.habit) }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -342,6 +343,14 @@ fun TodayScreen(
                                     ringColor = habitColor,
                                     label = if (item.isCompleted) "✓" else "${(item.progress * 100).toInt()}%"
                                 )
+                                IconButton(onClick = { onArchiveHabit(item.habit.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete habit",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }

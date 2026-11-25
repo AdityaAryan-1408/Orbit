@@ -106,6 +106,8 @@ Potential capabilities:
 
 **Priority:** Alarm and reminder delivery is a critical system capability. It must be implemented and tested before the app is considered functionally complete.
 
+**Continuous-ringing alarm refinement (backlog / post-MVP polish):** True alarms should present a full-screen lock-screen display with a continuously looping custom tune (via an alarm foreground service / `MediaPlayer`) rather than a brief 1--2 second notification chime, so Smart Snooze Challenges serve their intended wake-up purpose.
+
 **Permission and policy specifics (v2):**
 
 -   Distinguish **alarms** (user expects an alarm-clock experience) from **reminders** (a timely notification). Use the alarm-clock scheduling API for true alarms and exact-while-idle scheduling for reminders.

@@ -133,15 +133,31 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val snoozeIntent = PendingIntent.getBroadcast(
-            context,
-            (reminder.id * 10 + 1).toInt(),
-            Intent(context, AlarmReceiver::class.java).apply {
-                action = ACTION_SNOOZE
-                putExtra(EXTRA_REMINDER_ID, reminder.id)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val snoozeIntent = if (reminder.snoozeChallengeType != SnoozeChallengeType.NONE) {
+            PendingIntent.getActivity(
+                context,
+                (reminder.id * 10 + 1).toInt(),
+                Intent(context, AlarmRingActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(EXTRA_REMINDER_ID, reminder.id)
+                    putExtra(AlarmRingActivity.EXTRA_TITLE, reminder.title)
+                    putExtra(AlarmRingActivity.EXTRA_SNOOZE_MINUTES, reminder.snoozeMinutes)
+                    putExtra(AlarmRingActivity.EXTRA_CHALLENGE_TYPE, reminder.snoozeChallengeType.name)
+                    putExtra(AlarmRingActivity.EXTRA_START_IN_CHALLENGE, true)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            PendingIntent.getBroadcast(
+                context,
+                (reminder.id * 10 + 1).toInt(),
+                Intent(context, AlarmReceiver::class.java).apply {
+                    action = ACTION_SNOOZE
+                    putExtra(EXTRA_REMINDER_ID, reminder.id)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
         val dismissIntent = PendingIntent.getBroadcast(
             context,

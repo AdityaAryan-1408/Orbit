@@ -97,6 +97,12 @@ class TodayViewModel @Inject constructor(
         }
     }
 
+    fun archiveHabit(habitId: Long) {
+        viewModelScope.launch {
+            plannerRepository.archiveHabit(habitId)
+        }
+    }
+
     fun createHabit(
         title: String,
         category: HabitCategory,
