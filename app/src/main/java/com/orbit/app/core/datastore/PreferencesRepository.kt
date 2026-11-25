@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -30,6 +31,7 @@ class PreferencesRepository @Inject constructor(
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val GLASS_TIER_PREF = stringPreferencesKey("glass_tier_pref")
         val REDUCE_TRANSPARENCY = booleanPreferencesKey("reduce_transparency")
+        val NOTIFICATION_RETENTION_DAYS = intPreferencesKey("notification_retention_days")
     }
 
     val appearanceSettings: Flow<AppearanceSettings> = context.orbitDataStore.data
@@ -50,7 +52,8 @@ class PreferencesRepository @Inject constructor(
                 glassTierPreference = prefs[Keys.GLASS_TIER_PREF]?.let {
                     runCatching { GlassTierPreference.valueOf(it) }.getOrNull()
                 } ?: GlassTierPreference.AUTO,
-                reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false
+                reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false,
+                notificationRetentionDays = prefs[Keys.NOTIFICATION_RETENTION_DAYS] ?: 7
             )
         }
 
@@ -83,5 +86,9 @@ class PreferencesRepository @Inject constructor(
 
     suspend fun setReduceTransparency(reduce: Boolean) {
         context.orbitDataStore.edit { it[Keys.REDUCE_TRANSPARENCY] = reduce }
+    }
+
+    suspend fun setNotificationRetentionDays(days: Int) {
+        context.orbitDataStore.edit { it[Keys.NOTIFICATION_RETENTION_DAYS] = days.coerceIn(1, 90) }
     }
 }

@@ -3,6 +3,8 @@ package com.orbit.app.widget
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -12,6 +14,7 @@ import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
@@ -33,6 +36,7 @@ import androidx.glance.unit.ColorProvider
 import com.orbit.app.MainActivity
 import com.orbit.app.core.database.ReminderDao
 import com.orbit.app.core.database.ReminderEntity
+import com.orbit.app.core.datastore.AppearanceSettings
 import com.orbit.app.core.datastore.PreferencesRepository
 import com.orbit.app.core.datastore.ThemeMode
 import com.orbit.app.core.designsystem.theme.OrbitColors
@@ -73,27 +77,38 @@ class NextRemindersWidgetReceiver : GlanceAppWidgetReceiver() {
 
 class NextRemindersWidget : GlanceAppWidget() {
 
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext,
             WidgetEntryPoint::class.java
         )
-        val settings = entryPoint.preferencesRepository().appearanceSettings.first()
-        val upcoming = entryPoint.reminderDao().getUpcomingEnabled(limit = 3)
+        val prefsRepo = entryPoint.preferencesRepository()
+        val reminderDao = entryPoint.reminderDao()
 
-        val systemDark = (context.resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val isDark = when (settings.themeMode) {
-            ThemeMode.SYSTEM -> systemDark
-            ThemeMode.LIGHT -> false
-            ThemeMode.DARK -> true
-        }
-        val colors = buildOrbitColors(
-            seed = Color(settings.effectiveSeedArgb),
-            isDark = isDark
-        )
+        val initialSettings = runCatching { prefsRepo.appearanceSettings.first() }
+            .getOrDefault(AppearanceSettings())
+        val initialReminders = runCatching { reminderDao.getUpcomingEnabled(limit = 3) }
+            .getOrDefault(emptyList())
 
         provideContent {
+            val settings by prefsRepo.appearanceSettings.collectAsState(initial = initialSettings)
+            val upcoming by reminderDao.observeUpcomingEnabled(limit = 3)
+                .collectAsState(initial = initialReminders)
+
+            val systemDark = (context.resources.configuration.uiMode and
+                Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val isDark = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            val colors = buildOrbitColors(
+                seed = Color(settings.effectiveSeedArgb),
+                isDark = isDark
+            )
+
             NextRemindersContent(reminders = upcoming, colors = colors)
         }
     }
@@ -160,7 +175,8 @@ private fun NextRemindersContent(
             if (reminders.isEmpty()) {
                 Box(
                     modifier = GlanceModifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
+                        .defaultWeight()
                         .cornerRadius(16.dp)
                         .background(ColorProvider(rowBg))
                         .padding(12.dp),

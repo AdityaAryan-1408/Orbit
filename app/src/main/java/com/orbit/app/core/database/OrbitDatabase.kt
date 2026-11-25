@@ -37,12 +37,18 @@ class OrbitTypeConverters {
 }
 
 @Database(
-    entities = [AppMetadataEntity::class, ReminderEntity::class],
-    version = 2,
+    entities = [
+        AppMetadataEntity::class,
+        ReminderEntity::class,
+        CapturedNotificationEntity::class,
+        AppNotificationRuleEntity::class
+    ],
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(OrbitTypeConverters::class)
 abstract class OrbitDatabase : RoomDatabase() {
     abstract fun appMetadataDao(): AppMetadataDao
     abstract fun reminderDao(): ReminderDao
+    abstract fun notificationDao(): NotificationDao
 }

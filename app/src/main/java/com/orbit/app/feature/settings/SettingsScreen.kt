@@ -1,5 +1,7 @@
 package com.orbit.app.feature.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,14 +31,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.orbit.app.BuildConfig
@@ -50,19 +55,52 @@ import com.orbit.app.core.designsystem.components.GlassChip
 import com.orbit.app.core.designsystem.components.SwatchPicker
 import com.orbit.app.core.designsystem.theme.LocalGlassTier
 import com.orbit.app.core.designsystem.theme.LocalOrbitColors
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     settings: AppearanceSettings,
+    backupMessage: String?,
     onThemeModeChange: (ThemeMode) -> Unit,
     onAccentSelect: (com.orbit.app.core.datastore.AccentSwatch) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onGlassTierChange: (GlassTierPreference) -> Unit,
     onReduceTransparencyChange: (Boolean) -> Unit,
+    onRetentionDaysChange: (Int) -> Unit,
+    onExportBackupJson: suspend () -> String,
+    onImportBackupJson: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val colors = LocalOrbitColors.current
     val activeTier = LocalGlassTier.current
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val json = onExportBackupJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val content = context.contentResolver.openInputStream(uri)?.use { input ->
+                input.bufferedReader().readText()
+            }
+            if (content != null) {
+                onImportBackupJson(content)
+            }
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -313,6 +351,84 @@ fun SettingsScreen(
                                 checkedTrackColor = colors.accent
                             )
                         )
+                    }
+                }
+            }
+        }
+
+        // Notification Retention & Backup
+        item {
+            SectionLabel("Data & Privacy")
+            Spacer(Modifier.height(8.dp))
+            GlassCard {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Notification History Retention",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(3, 7, 14, 30).forEach { days ->
+                                val selected = settings.notificationRetentionDays == days
+                                GlassChip(
+                                    selected = selected,
+                                    onClick = { onRetentionDaysChange(days) }
+                                ) {
+                                    Text(
+                                        text = "${days}d",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) colors.accentText else colors.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Backup & Restore",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "Exports reminders and appearance settings as JSON. Notification history is never included.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = { exportLauncher.launch("orbit-backup.json") },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accent,
+                                    contentColor = colors.onAccent
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Export")
+                            }
+                            OutlinedButton(
+                                onClick = { importLauncher.launch(arrayOf("application/json")) },
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Import")
+                            }
+                        }
+                        if (backupMessage != null) {
+                            Text(
+                                text = backupMessage,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.accentText
+                            )
+                        }
                     }
                 }
             }

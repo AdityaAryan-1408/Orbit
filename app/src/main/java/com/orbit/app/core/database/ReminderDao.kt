@@ -18,6 +18,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE isEnabled = 1 ORDER BY triggerAtEpochMs ASC LIMIT :limit")
     suspend fun getUpcomingEnabled(limit: Int): List<ReminderEntity>
 
+    @Query("SELECT * FROM reminders WHERE isEnabled = 1 ORDER BY triggerAtEpochMs ASC LIMIT :limit")
+    fun observeUpcomingEnabled(limit: Int): Flow<List<ReminderEntity>>
+
     @Query("SELECT * FROM reminders WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): ReminderEntity?
 

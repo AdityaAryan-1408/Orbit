@@ -33,6 +33,46 @@ private val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     }
 }
 
+private val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `captured_notifications` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `notificationKey` TEXT NOT NULL,
+                `packageName` TEXT NOT NULL,
+                `appName` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `text` TEXT NOT NULL,
+                `subText` TEXT NOT NULL,
+                `category` TEXT NOT NULL,
+                `postedAtEpochMs` INTEGER NOT NULL,
+                `isImportant` INTEGER NOT NULL,
+                `isArchived` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_captured_notifications_packageName` ON `captured_notifications` (`packageName`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_captured_notifications_postedAtEpochMs` ON `captured_notifications` (`postedAtEpochMs`)"
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `app_notification_rules` (
+                `packageName` TEXT NOT NULL,
+                `appName` TEXT NOT NULL,
+                `isExcluded` INTEGER NOT NULL,
+                `isPrioritized` INTEGER NOT NULL,
+                `updatedAtEpochMs` INTEGER NOT NULL,
+                PRIMARY KEY(`packageName`)
+            )
+            """.trimIndent()
+        )
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -47,7 +87,7 @@ object DatabaseModule {
             OrbitDatabase::class.java,
             "orbit.db"
         )
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
     }
 
@@ -56,4 +96,7 @@ object DatabaseModule {
 
     @Provides
     fun provideReminderDao(database: OrbitDatabase): ReminderDao = database.reminderDao()
+
+    @Provides
+    fun provideNotificationDao(database: OrbitDatabase): NotificationDao = database.notificationDao()
 }

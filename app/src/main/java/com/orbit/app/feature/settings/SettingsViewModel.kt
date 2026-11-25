@@ -2,6 +2,7 @@ package com.orbit.app.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.orbit.app.core.backup.OrbitBackupManager
 import com.orbit.app.core.datastore.AccentSwatch
 import com.orbit.app.core.datastore.AppearanceSettings
 import com.orbit.app.core.datastore.GlassTierPreference
@@ -9,8 +10,10 @@ import com.orbit.app.core.datastore.PreferencesRepository
 import com.orbit.app.core.datastore.ThemeMode
 import com.orbit.app.widget.NextRemindersWidgetUpdater
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -18,8 +21,12 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
-    private val widgetUpdater: NextRemindersWidgetUpdater
+    private val widgetUpdater: NextRemindersWidgetUpdater,
+    private val backupManager: OrbitBackupManager
 ) : ViewModel() {
+
+    private val _backupMessage = MutableStateFlow<String?>(null)
+    val backupMessage: StateFlow<String?> = _backupMessage.asStateFlow()
 
     val appearanceSettings: StateFlow<AppearanceSettings> =
         preferencesRepository.appearanceSettings.stateIn(
@@ -55,5 +62,27 @@ class SettingsViewModel @Inject constructor(
 
     fun setReduceTransparency(reduce: Boolean) {
         viewModelScope.launch { preferencesRepository.setReduceTransparency(reduce) }
+    }
+
+    fun setNotificationRetentionDays(days: Int) {
+        viewModelScope.launch { preferencesRepository.setNotificationRetentionDays(days) }
+    }
+
+    suspend fun exportBackupJson(): String = backupManager.exportJson()
+
+    fun importBackupJson(rawJson: String) {
+        viewModelScope.launch {
+            runCatching { backupManager.importJson(rawJson) }
+                .onSuccess { count ->
+                    _backupMessage.value = "Restored settings & $count reminders"
+                }
+                .onFailure {
+                    _backupMessage.value = "Import failed: invalid backup file"
+                }
+        }
+    }
+
+    fun clearBackupMessage() {
+        _backupMessage.value = null
     }
 }

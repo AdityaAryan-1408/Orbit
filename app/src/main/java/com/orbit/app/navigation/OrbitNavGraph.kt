@@ -32,6 +32,8 @@ import com.orbit.app.core.designsystem.components.OrbitNavItem
 import com.orbit.app.core.designsystem.theme.LocalHazeState
 import com.orbit.app.feature.activity.ActivityScreen
 import com.orbit.app.feature.focus.FocusScreen
+import com.orbit.app.feature.inbox.InboxScreen
+import com.orbit.app.feature.inbox.InboxViewModel
 import com.orbit.app.feature.reminders.QuickAddReminderSheet
 import com.orbit.app.feature.reminders.ReliabilityCheckSheet
 import com.orbit.app.feature.settings.SettingsScreen
@@ -46,6 +48,7 @@ sealed interface OrbitRoute {
     @Serializable data object Focus : OrbitRoute
     @Serializable data object Activity : OrbitRoute
     @Serializable data object Settings : OrbitRoute
+    @Serializable data object Inbox : OrbitRoute
 }
 
 private fun NavDestination?.tabIndex(): Int = when {
@@ -53,6 +56,7 @@ private fun NavDestination?.tabIndex(): Int = when {
     this?.hasRoute<OrbitRoute.Focus>() == true -> 1
     this?.hasRoute<OrbitRoute.Activity>() == true -> 2
     this?.hasRoute<OrbitRoute.Settings>() == true -> 3
+    this?.hasRoute<OrbitRoute.Inbox>() == true -> 4
     else -> 0
 }
 
@@ -68,6 +72,8 @@ fun OrbitRootScaffold(
 
     val todayViewModel: TodayViewModel = hiltViewModel()
     val reminders by todayViewModel.reminders.collectAsStateWithLifecycle()
+    val inboxCount by todayViewModel.inboxCount.collectAsStateWithLifecycle()
+    val backupMessage by settingsViewModel.backupMessage.collectAsStateWithLifecycle()
 
     var showQuickAdd by remember { mutableStateOf(false) }
     var showReliabilityCheck by remember { mutableStateOf(false) }
@@ -134,9 +140,11 @@ fun OrbitRootScaffold(
                 composable<OrbitRoute.Today> {
                     TodayScreen(
                         reminders = reminders,
+                        inboxCount = inboxCount,
                         onToggleReminder = todayViewModel::toggleReminder,
                         onDeleteReminder = todayViewModel::deleteReminder,
-                        onOpenReliabilityCheck = { showReliabilityCheck = true }
+                        onOpenReliabilityCheck = { showReliabilityCheck = true },
+                        onOpenInbox = { navController.navigate(OrbitRoute.Inbox) }
                     )
                 }
                 composable<OrbitRoute.Focus> { FocusScreen() }
@@ -144,11 +152,22 @@ fun OrbitRootScaffold(
                 composable<OrbitRoute.Settings> {
                     SettingsScreen(
                         settings = settings,
+                        backupMessage = backupMessage,
                         onThemeModeChange = settingsViewModel::setThemeMode,
                         onAccentSelect = settingsViewModel::setAccentPreset,
                         onDynamicColorChange = settingsViewModel::setUseDynamicColor,
                         onGlassTierChange = settingsViewModel::setGlassTierPreference,
-                        onReduceTransparencyChange = settingsViewModel::setReduceTransparency
+                        onReduceTransparencyChange = settingsViewModel::setReduceTransparency,
+                        onRetentionDaysChange = settingsViewModel::setNotificationRetentionDays,
+                        onExportBackupJson = settingsViewModel::exportBackupJson,
+                        onImportBackupJson = settingsViewModel::importBackupJson
+                    )
+                }
+                composable<OrbitRoute.Inbox> {
+                    val inboxViewModel: InboxViewModel = hiltViewModel()
+                    InboxScreen(
+                        viewModel = inboxViewModel,
+                        onBack = { navController.popBackStack() }
                     )
                 }
             }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.orbit.app.core.alarm.ReminderRepository
 import com.orbit.app.core.database.RecurrenceType
 import com.orbit.app.core.database.ReminderEntity
+import com.orbit.app.core.notifications.NotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,13 +15,20 @@ import javax.inject.Inject
 
 @HiltViewModel
 class TodayViewModel @Inject constructor(
-    private val reminderRepository: ReminderRepository
+    private val reminderRepository: ReminderRepository,
+    notificationRepository: NotificationRepository
 ) : ViewModel() {
 
     val reminders: StateFlow<List<ReminderEntity>> = reminderRepository.reminders.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList()
+    )
+
+    val inboxCount: StateFlow<Int> = notificationRepository.activeCount.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = 0
     )
 
     fun createReminder(

@@ -55,9 +55,11 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun TodayScreen(
     reminders: List<ReminderEntity>,
+    inboxCount: Int,
     onToggleReminder: (ReminderEntity, Boolean) -> Unit,
     onDeleteReminder: (Long) -> Unit,
     onOpenReliabilityCheck: () -> Unit,
+    onOpenInbox: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -102,13 +104,34 @@ fun TodayScreen(
                             .background(colors.accent)
                     )
                 }
-                TonalCircleButton(onClick = onOpenReliabilityCheck) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = "Reliability Check",
-                        tint = if (reliabilityStatus.allOptimal) colors.secondaryMint else colors.accentText,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TonalCircleButton(onClick = onOpenInbox) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsNone,
+                                contentDescription = "Notification Inbox",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (inboxCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accent)
+                                )
+                            }
+                        }
+                    }
+                    TonalCircleButton(onClick = onOpenReliabilityCheck) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = "Reliability Check",
+                            tint = if (reliabilityStatus.allOptimal) colors.secondaryMint else colors.accentText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
