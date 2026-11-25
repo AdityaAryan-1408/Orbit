@@ -67,6 +67,7 @@ class NextRemindersWidgetUpdater @Inject constructor(
     suspend fun requestUpdate() {
         runCatching {
             NextRemindersWidget().updateAll(context)
+            DailyBriefWidget().updateAll(context)
         }
     }
 }

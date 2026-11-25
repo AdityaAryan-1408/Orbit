@@ -74,6 +74,7 @@ fun InboxScreen(
     val appRules by viewModel.appRules.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val filter by viewModel.selectedFilter.collectAsStateWithLifecycle()
+    val captureAll by viewModel.captureAllNotifications.collectAsStateWithLifecycle()
 
     var hasAccess by remember { mutableStateOf(viewModel.isAccessGranted()) }
 
@@ -182,6 +183,45 @@ fun InboxScreen(
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+
+        // Receive All Notifications toggle with clear red warning
+        item {
+            GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Receive All Notifications",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Include banking, wallet, payment, and authenticator apps",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = captureAll,
+                            onCheckedChange = viewModel::setCaptureAllNotifications,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.onAccent,
+                                checkedTrackColor = colors.accent
+                            )
+                        )
+                    }
+                    Text(
+                        text = "Warning: Enabling this allows Orbit to read sensitive info (OTPs, banking, wallet & private alerts). However, Orbit is 100% offline right now so no data ever leaves your device.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
         }
 
         item {

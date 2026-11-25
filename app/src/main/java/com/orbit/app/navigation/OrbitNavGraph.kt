@@ -31,6 +31,7 @@ import com.orbit.app.core.designsystem.components.OrbitBackdrop
 import com.orbit.app.core.designsystem.components.OrbitNavItem
 import com.orbit.app.core.designsystem.theme.LocalHazeState
 import com.orbit.app.feature.activity.ActivityScreen
+import com.orbit.app.feature.brief.DailyBriefSheet
 import com.orbit.app.feature.focus.FocusScreen
 import com.orbit.app.feature.inbox.InboxScreen
 import com.orbit.app.feature.inbox.InboxViewModel
@@ -73,10 +74,12 @@ fun OrbitRootScaffold(
     val todayViewModel: TodayViewModel = hiltViewModel()
     val reminders by todayViewModel.reminders.collectAsStateWithLifecycle()
     val inboxCount by todayViewModel.inboxCount.collectAsStateWithLifecycle()
+    val dailyBrief by todayViewModel.dailyBrief.collectAsStateWithLifecycle()
     val backupMessage by settingsViewModel.backupMessage.collectAsStateWithLifecycle()
 
     var showQuickAdd by remember { mutableStateOf(false) }
     var showReliabilityCheck by remember { mutableStateOf(false) }
+    var showDailyBrief by remember { mutableStateOf(false) }
 
     val navItems = remember {
         listOf<OrbitNavItem<OrbitRoute>>(
@@ -141,10 +144,12 @@ fun OrbitRootScaffold(
                     TodayScreen(
                         reminders = reminders,
                         inboxCount = inboxCount,
+                        dailyBrief = dailyBrief,
                         onToggleReminder = todayViewModel::toggleReminder,
                         onDeleteReminder = todayViewModel::deleteReminder,
                         onOpenReliabilityCheck = { showReliabilityCheck = true },
-                        onOpenInbox = { navController.navigate(OrbitRoute.Inbox) }
+                        onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
+                        onOpenDailyBrief = { showDailyBrief = true }
                     )
                 }
                 composable<OrbitRoute.Focus> { FocusScreen() }
@@ -201,6 +206,15 @@ fun OrbitRootScaffold(
         ReliabilityCheckSheet(
             onDismiss = { showReliabilityCheck = false },
             onStatusUpdated = {}
+        )
+    }
+
+    if (showDailyBrief) {
+        DailyBriefSheet(
+            snapshot = dailyBrief,
+            onPeriodChange = todayViewModel::setBriefPeriodHours,
+            onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
+            onDismiss = { showDailyBrief = false }
         )
     }
 }

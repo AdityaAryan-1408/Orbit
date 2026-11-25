@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Orbit</string>
     <string name="widget_next_reminders_desc">Upcoming Orbit reminders and alarms</string>
+    <string name="widget_daily_brief_desc">Orbit Daily Brief summary and next reminder</string>
 </resources>

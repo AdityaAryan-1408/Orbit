@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.orbit.app.core.brief.DailyBriefSnapshot
 import com.orbit.app.core.database.RecurrenceType
 import com.orbit.app.core.database.ReminderEntity
 import com.orbit.app.core.designsystem.components.GlassCard
@@ -56,10 +57,12 @@ import java.time.format.DateTimeFormatter
 fun TodayScreen(
     reminders: List<ReminderEntity>,
     inboxCount: Int,
+    dailyBrief: DailyBriefSnapshot,
     onToggleReminder: (ReminderEntity, Boolean) -> Unit,
     onDeleteReminder: (Long) -> Unit,
     onOpenReliabilityCheck: () -> Unit,
     onOpenInbox: () -> Unit,
+    onOpenDailyBrief: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -211,6 +214,45 @@ fun TodayScreen(
                             color = colors.textSecondary
                         )
                     }
+                }
+            }
+        }
+
+        // Daily Brief Card
+        item {
+            GlassCard(
+                onClick = onOpenDailyBrief,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Daily Brief",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.accentContainer)
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "Last ${dailyBrief.periodHours}h",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onAccentContainer
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${dailyBrief.totalNotifications} notifications • ${dailyBrief.importantNotifications.size} important • ${dailyBrief.upcomingReminders.size} upcoming",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
                 }
             }
         }

@@ -4,6 +4,8 @@ import com.orbit.app.core.database.CapturedNotificationEntity
 import com.orbit.app.core.database.NotificationDao
 import com.orbit.app.core.database.ReminderDao
 import com.orbit.app.core.database.ReminderEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,14 +18,30 @@ data class DailyBriefSnapshot(
     val upcomingReminders: List<ReminderEntity>
 )
 
-/**
- * Data interface consumed by Phase 4's Daily Brief UI and Phase 7's optional AI summarizer.
- */
 @Singleton
 class DailyBriefRepository @Inject constructor(
     private val notificationDao: NotificationDao,
     private val reminderDao: ReminderDao
 ) {
+    fun observeSnapshot(periodHours: Int): Flow<DailyBriefSnapshot> {
+        return combine(
+            notificationDao.observeRecent(limit = 250),
+            reminderDao.observeUpcomingEnabled(limit = 5)
+        ) { recent, upcoming ->
+            val now = System.currentTimeMillis()
+            val since = now - periodHours * 3_600_000L
+            val inWindow = recent.filter { it.postedAtEpochMs >= since }
+            DailyBriefSnapshot(
+                generatedAtEpochMs = now,
+                periodHours = periodHours,
+                totalNotifications = inWindow.size,
+                importantNotifications = inWindow.filter { it.isImportant }.take(10),
+                notificationsByApp = inWindow.groupingBy { it.appName }.eachCount(),
+                upcomingReminders = upcoming
+            )
+        }
+    }
+
     suspend fun buildSnapshot(periodHours: Int = 12): DailyBriefSnapshot {
         val now = System.currentTimeMillis()
         val since = now - periodHours * 3_600_000L

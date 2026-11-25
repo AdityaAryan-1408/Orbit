@@ -7,6 +7,7 @@ import com.orbit.app.core.database.AppNotificationRuleEntity
 import com.orbit.app.core.database.CapturedNotificationEntity
 import com.orbit.app.core.database.NotificationDao
 import com.orbit.app.core.datastore.PreferencesRepository
+import com.orbit.app.widget.NextRemindersWidgetUpdater
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -17,7 +18,8 @@ import javax.inject.Singleton
 class NotificationRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val notificationDao: NotificationDao,
-    private val preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository,
+    private val widgetUpdater: NextRemindersWidgetUpdater
 ) {
     val recentNotifications: Flow<List<CapturedNotificationEntity>> =
         notificationDao.observeRecent(limit = 250)
@@ -39,11 +41,9 @@ class NotificationRepository @Inject constructor(
     suspend fun shouldCapture(packageName: String): Boolean {
         if (SensitiveAppFilter.isSelfPackage(packageName)) return false
         val rule = notificationDao.getRule(packageName)
-        return if (rule != null) {
-            !rule.isExcluded
-        } else {
-            !SensitiveAppFilter.isDefaultExcluded(packageName)
-        }
+        if (rule != null) return !rule.isExcluded
+        val captureAll = preferencesRepository.appearanceSettings.first().captureAllNotifications
+        return if (captureAll) true else !SensitiveAppFilter.isDefaultExcluded(packageName)
     }
 
     suspend fun saveCaptured(entity: CapturedNotificationEntity) {
@@ -61,6 +61,7 @@ class NotificationRepository @Inject constructor(
                 )
             )
         }
+        widgetUpdater.requestUpdate()
     }
 
     suspend fun setAppExcluded(packageName: String, appName: String, excluded: Boolean) {
@@ -94,10 +95,12 @@ class NotificationRepository @Inject constructor(
 
     suspend fun archiveNotification(id: Long) {
         notificationDao.archiveById(id)
+        widgetUpdater.requestUpdate()
     }
 
     suspend fun clearAll() {
         notificationDao.clearAll()
+        widgetUpdater.requestUpdate()
     }
 
     suspend fun pruneExpired(): Int {

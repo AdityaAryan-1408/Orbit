@@ -49,7 +49,9 @@ data class AppearanceSettings(
     val useDynamicColor: Boolean = false,
     val glassTierPreference: GlassTierPreference = GlassTierPreference.AUTO,
     val reduceTransparency: Boolean = false,
-    val notificationRetentionDays: Int = 7
+    val notificationRetentionDays: Int = 7,
+    val captureAllNotifications: Boolean = false,
+    val briefPeriodHours: Int = 12
 ) {
     val effectiveSeedArgb: Long
         get() = customAccentArgb ?: OrbitAccents.byId(accentId).seedColorArgb

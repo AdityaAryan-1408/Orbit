@@ -32,6 +32,8 @@ class PreferencesRepository @Inject constructor(
         val GLASS_TIER_PREF = stringPreferencesKey("glass_tier_pref")
         val REDUCE_TRANSPARENCY = booleanPreferencesKey("reduce_transparency")
         val NOTIFICATION_RETENTION_DAYS = intPreferencesKey("notification_retention_days")
+        val CAPTURE_ALL_NOTIFICATIONS = booleanPreferencesKey("capture_all_notifications")
+        val BRIEF_PERIOD_HOURS = intPreferencesKey("brief_period_hours")
     }
 
     val appearanceSettings: Flow<AppearanceSettings> = context.orbitDataStore.data
@@ -53,7 +55,9 @@ class PreferencesRepository @Inject constructor(
                     runCatching { GlassTierPreference.valueOf(it) }.getOrNull()
                 } ?: GlassTierPreference.AUTO,
                 reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false,
-                notificationRetentionDays = prefs[Keys.NOTIFICATION_RETENTION_DAYS] ?: 7
+                notificationRetentionDays = prefs[Keys.NOTIFICATION_RETENTION_DAYS] ?: 7,
+                captureAllNotifications = prefs[Keys.CAPTURE_ALL_NOTIFICATIONS] ?: false,
+                briefPeriodHours = prefs[Keys.BRIEF_PERIOD_HOURS] ?: 12
             )
         }
 
@@ -90,5 +94,13 @@ class PreferencesRepository @Inject constructor(
 
     suspend fun setNotificationRetentionDays(days: Int) {
         context.orbitDataStore.edit { it[Keys.NOTIFICATION_RETENTION_DAYS] = days.coerceIn(1, 90) }
+    }
+
+    suspend fun setCaptureAllNotifications(enabled: Boolean) {
+        context.orbitDataStore.edit { it[Keys.CAPTURE_ALL_NOTIFICATIONS] = enabled }
+    }
+
+    suspend fun setBriefPeriodHours(hours: Int) {
+        context.orbitDataStore.edit { it[Keys.BRIEF_PERIOD_HOURS] = hours.coerceIn(1, 72) }
     }
 }
