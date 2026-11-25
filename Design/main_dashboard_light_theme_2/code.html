@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><title>Orbit</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-primary-fixed-variant":"#7f2a18","outline-variant":"#dcc0ba","on-tertiary":"#ffffff","surface-container-high":"#ebe7e4","tertiary-fixed-dim":"#4cddbd","secondary-fixed":"#dae3f1","error":"#ba1a1a","tertiary-container":"#1ec0a2","surface-bright":"#fdf9f5","secondary-container":"#dae3f1","on-background":"#1c1c19","background":"#fdf9f5","on-primary-container":"#752212","on-tertiary-fixed":"#002019","surface-tint":"#9f412d","inverse-surface":"#31302e","on-tertiary-fixed-variant":"#005143","inverse-primary":"#ffb4a4","inverse-on-surface":"#f4f0ec","surface-dim":"#ddd9d6","surface-container-lowest":"#ffffff","on-error":"#ffffff","tertiary":"#006b59","secondary-fixed-dim":"#bec7d5","primary-fixed":"#ffdad3","secondary":"#565f6b","on-secondary":"#ffffff","surface-container-low":"#f7f3ef","surface-variant":"#e5e2de","on-secondary-container":"#5c6571","error-container":"#ffdad6","primary-container":"#ff8a71","on-surface-variant":"#56423e","surface-container-highest":"#e5e2de","outline":"#89726d","on-primary":"#ffffff","on-secondary-fixed":"#131c26","on-primary-fixed":"#3e0500","on-error-container":"#93000a","on-secondary-fixed-variant":"#3f4853","on-surface":"#1c1c19","primary-fixed-dim":"#ffb4a4","surface":"#fdf9f5","tertiary-fixed":"#6df9d9","surface-container":"#f1ede9","on-tertiary-container":"#00483b","primary":"#9f412d"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},"spacing":{"space-xs":"0.25rem","space-lg":"1.5rem","gutter":"1rem","space-xl":"2rem","space-md":"1rem","margin":"1.25rem","space-sm":"0.5rem"},"fontFamily":{"display-lg-mobile":["Plus Jakarta Sans"],"body-lg":["Plus Jakarta Sans"],"headline-sm":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"display-lg":["Plus Jakarta Sans"],"title-md":["Plus Jakarta Sans"],"label-sm":["Plus Jakarta Sans"],"body-md":["Plus Jakarta Sans"],"headline-lg-mobile":["Plus Jakarta Sans"],"label-lg":["Plus Jakarta Sans"],"title-lg":["Plus Jakarta Sans"],"headline-md":["Plus Jakarta Sans"]},"fontSize":{"display-lg-mobile":["32px",{"lineHeight":"40px","letterSpacing":"-0.02em","fontWeight":"700"}],"body-lg":["16px",{"lineHeight":"24px","fontWeight":"400"}],"headline-sm":["20px",{"lineHeight":"28px","fontWeight":"600"}],"headline-lg":["32px",{"lineHeight":"40px","letterSpacing":"-0.015em","fontWeight":"600"}],"display-lg":["44px",{"lineHeight":"52px","letterSpacing":"-0.02em","fontWeight":"700"}],"title-md":["16px",{"lineHeight":"22px","fontWeight":"600"}],"label-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"500"}],"body-md":["14px",{"lineHeight":"20px","fontWeight":"400"}],"headline-lg-mobile":["26px",{"lineHeight":"34px","letterSpacing":"-0.015em","fontWeight":"600"}],"label-lg":["14px",{"lineHeight":"20px","letterSpacing":"0.01em","fontWeight":"600"}],"title-lg":["18px",{"lineHeight":"24px","fontWeight":"600"}],"headline-md":["24px",{"lineHeight":"32px","letterSpacing":"-0.01em","fontWeight":"600"}]}}}}</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head><body class="bg-surface text-on-surface font-body-lg text-body-lg flex flex-col min-h-screen relative overflow-x-hidden selection:bg-primary-container selection:text-on-primary-container">
+<!-- Atmospheric ambient glowing light blobs for liquid glassmorphism depth -->
+<div class="fixed -top-24 -left-20 w-80 h-80 rounded-full bg-gradient-to-tr from-[#ff8a71]/30 to-[#ffd2c8]/40 blur-3xl pointer-events-none -z-10"></div>
+<div class="fixed top-1/3 -right-24 w-88 h-88 rounded-full bg-gradient-to-bl from-[#6df9d9]/25 via-[#dae3f1]/35 to-transparent blur-3xl pointer-events-none -z-10"></div>
+<div class="fixed bottom-24 -left-24 w-72 h-72 rounded-full bg-gradient-to-tr from-[#ffdad3]/40 via-[#fdf9f5]/20 to-[#bec7d5]/20 blur-3xl pointer-events-none -z-10"></div>
+<header class="fixed top-0 w-full z-50 pt-safe bg-surface/70 backdrop-blur-2xl border-b border-white/60"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-2"><span class="font-headline-sm text-headline-sm font-bold tracking-tight text-on-surface">Orbit</span><span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span></div><div class="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-[#7f2a18] p-0.5 shadow-[0_2px_10px_rgba(159,65,45,0.25)] flex items-center justify-center cursor-pointer"><div class="w-full h-full rounded-full bg-surface-container-lowest/20 backdrop-blur-sm flex items-center justify-center"><span class="material-symbols-outlined text-white text-[19px]">person</span></div></div></div></header><main class="flex flex-col relative w-full px-margin pt-16 pb-28 bg-transparent flex-1"><div class="flex flex-col w-full gap-space-lg pb-space-md">
+<section class="flex items-center justify-between pt-space-xs">
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface-variant/90 font-medium">Thursday, Oct 24</span>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface truncate font-bold tracking-tight">Good Morning, Alex</h1>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<button aria-label="Notifications" class="relative w-11 h-11 rounded-full bg-white/70 backdrop-blur-xl border border-white/80 shadow-[0_4px_18px_rgba(28,25,23,0.06),inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-transform active:scale-95" type="button">
+<span class="material-symbols-outlined text-[22px]">notifications</span>
+<span class="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-primary-container border-2 border-white"></span>
+</button>
+</div>
+</section>
+<section aria-label="7-Day Date Selector" class="w-full">
+<div class="grid grid-cols-7 gap-space-xs bg-white/50 backdrop-blur-xl border border-white/70 p-space-xs rounded-[24px] shadow-[0_6px_24px_rgba(28,25,23,0.04),inset_0_1px_2px_rgba(255,255,255,0.8)]" id="day-selector">
+<button class="day-pill flex flex-col items-center justify-center py-space-sm rounded-full text-on-surface-variant hover:bg-white/60 transition-all" data-day="21" type="button">
+<span class="font-label-sm text-label-sm">Mon</span>
+<span class="font-title-md text-title-md mt-0.5">21</span>
+</button>
+<button class="day-pill flex flex-col items-center justify-center py-space-sm rounded-full text-on-surface-variant hover:bg-white/60 transition-all" data-day="22" type="button">
+<span class="font-label-sm text-label-sm">Tue</span>
+<span class="font-title-md text-title-md mt-0.5">22</span>
+</button>
+<button class="day-pill flex flex-col items-center justify-center py-space-sm rounded-full text-on-surface-variant hover:bg-white/60 transition-all" data-day="23" type="button">
+<span class="font-label-sm text-label-sm">Wed</span>
+<span class="font-title-md text-title-md mt-0.5">23</span>
+</button>
+<button class="day-pill flex flex-col items-center justify-center py-space-sm rounded-full bg-gradient-to-br from-[#ff8a71] to-[#f46f52] text-white shadow-[0_6px_16px_rgba(255,138,113,0.42),inset_0_1px_1px_rgba(255,255,255,0.4)] transition-all font-semibold" data-day="24" type="button">
+<span class="font-label-sm text-label-sm opacity-90">Thu</span>
+<span class="font-title-md text-title-md mt-0.5">24</span>
+</button>
+<button class="day-pill flex flex-col items-center justify-center py-space-sm rounded-full text-on-surface-variant hover:bg-white/60 transition-all" data-day="25" type="button">
+<span class="font-label-sm text-label-sm">Fri</span>
+<span class="font-title-md text-title-md mt-0.5">25</span>
+</button>
+<button class="day-pill flex flex-col items-center justify-center py-space-sm rounded-full text-on-surface-variant hover:bg-white/60 transition-all" data-day="26" type="button">
+<span class="font-label-sm text-label-sm">Sat</span>
+<span class="font-title-md text-title-md mt-0.5">26</span>
+</button>
+<button class="day-pill flex flex-col items-center justify-center py-space-sm rounded-full text-on-surface-variant hover:bg-white/60 transition-all" data-day="27" type="button">
+<span class="font-label-sm text-label-sm">Sun</span>
+<span class="font-title-md text-title-md mt-0.5">27</span>
+</button>
+</div>
+</section>
+<section aria-label="Today's Habits" class="relative rounded-[32px] bg-white/55 backdrop-blur-2xl border border-white/80 p-margin shadow-[0_12px_40px_rgba(28,25,23,0.06),inset_0_1px_2px_rgba(255,255,255,0.95)] flex flex-col gap-space-md overflow-hidden">
+<!-- Liquid glass interior glow effects -->
+<div class="absolute -top-16 -right-12 w-48 h-48 bg-gradient-to-br from-[#ffdad3]/40 to-[#ff8a71]/20 rounded-full blur-2xl pointer-events-none"></div>
+<div class="absolute -bottom-16 -left-12 w-48 h-48 bg-gradient-to-tr from-[#6df9d9]/25 to-[#dae3f1]/30 rounded-full blur-2xl pointer-events-none"></div>
+<div class="relative z-10 flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-bold">Today's Habits</h2>
+<span class="px-space-sm py-0.5 rounded-full bg-primary-fixed/80 backdrop-blur-md border border-white/60 text-on-primary-fixed font-label-sm text-label-sm font-semibold shadow-sm" id="habits-badge">1 of 4</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Tap to log</span>
+</div>
+<div class="relative z-10 flex flex-col gap-3">
+<button class="habit-card group relative w-full flex items-center justify-between p- space-md p-3.5 rounded-[24px] bg-gradient-to-br from-white/90 via-white/70 to-white/50 backdrop-blur-xl border border-white/90 shadow-[0_4px_16px_rgba(28,25,23,0.03),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_1px_rgba(255,255,255,0.3)] hover:shadow-[0_8px_24px_rgba(28,25,23,0.07)] hover:border-white transition-all active:scale-[0.98] text-left" data-progress="75" type="button">
+<div class="flex items-center gap-space-md min-w-0">
+<div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-secondary-container via-white/50 to-secondary-container/80 text-on-secondary-container border border-white/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">water_drop</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-title-md text-title-md text-on-surface truncate font-semibold">Morning Hydration</span>
+<span class="habit-sub font-body-md text-body-md text-on-surface-variant truncate">3 of 4 glasses</span>
+</div>
+</div>
+<div class="relative w-11 h-11 flex items-center justify-center shrink-0 rounded-full bg-white/60 backdrop-blur-sm border border-white/60 shadow-sm">
+<svg class="w-11 h-11 -rotate-90" viewbox="0 0 44 44">
+<circle class="text-surface-container-high/60" cx="22" cy="22" fill="none" r="17" stroke="currentColor" stroke-width="3.5"></circle>
+<circle class="habit-ring text-secondary transition-all duration-300 drop-shadow-[0_2px_4px_rgba(86,95,107,0.3)]" cx="22" cy="22" fill="none" r="17" stroke="currentColor" stroke-dasharray="106.8" stroke-dashoffset="26.7" stroke-linecap="round" stroke-width="3.5"></circle>
+</svg>
+<span class="habit-pct absolute font-label-sm text-label-sm text-on-surface font-semibold">75%</span>
+</div>
+</button>
+<button class="habit-card group relative w-full flex items-center justify-between p- space-md p-3.5 rounded-[24px] bg-gradient-to-br from-white/90 via-white/70 to-white/50 backdrop-blur-xl border border-white/90 shadow-[0_4px_16px_rgba(28,25,23,0.03),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_1px_rgba(255,255,255,0.3)] hover:shadow-[0_8px_24px_rgba(28,25,23,0.07)] hover:border-white transition-all active:scale-[0.98] text-left" data-progress="100" type="button">
+<div class="flex items-center gap-space-md min-w-0">
+<div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary-fixed via-white/50 to-primary-fixed/80 text-on-primary-fixed border border-white/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">menu_book</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-title-md text-title-md text-on-surface truncate font-semibold">15m Reading</span>
+<span class="habit-sub font-body-md text-body-md text-on-surface-variant truncate">Completed</span>
+</div>
+</div>
+<div class="relative w-11 h-11 flex items-center justify-center shrink-0 rounded-full bg-white/60 backdrop-blur-sm border border-white/60 shadow-sm">
+<svg class="w-11 h-11 -rotate-90" viewbox="0 0 44 44">
+<circle class="text-surface-container-high/60" cx="22" cy="22" fill="none" r="17" stroke="currentColor" stroke-width="3.5"></circle>
+<circle class="habit-ring text-primary-container transition-all duration-300 drop-shadow-[0_2px_4px_rgba(255,138,113,0.4)]" cx="22" cy="22" fill="none" r="17" stroke="currentColor" stroke-dasharray="106.8" stroke-dashoffset="0" stroke-linecap="round" stroke-width="3.5"></circle>
+</svg>
+<span class="habit-pct absolute material-symbols-outlined text-[19px] text-primary" style="font-variation-settings: 'FILL' 1;">check</span>
+</div>
+</button>
+<button class="habit-card group relative w-full flex items-center justify-between p- space-md p-3.5 rounded-[24px] bg-gradient-to-br from-white/90 via-white/70 to-white/50 backdrop-blur-xl border border-white/90 shadow-[0_4px_16px_rgba(28,25,23,0.03),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_1px_rgba(255,255,255,0.3)] hover:shadow-[0_8px_24px_rgba(28,25,23,0.07)] hover:border-white transition-all active:scale-[0.98] text-left" data-progress="50" type="button">
+<div class="flex items-center gap-space-md min-w-0">
+<div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-tertiary-fixed via-white/50 to-tertiary-fixed/80 text-on-tertiary-fixed border border-white/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">self_improvement</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-title-md text-title-md text-on-surface truncate font-semibold">Stretch &amp; Mobility</span>
+<span class="habit-sub font-body-md text-body-md text-on-surface-variant truncate">5 of 10 mins</span>
+</div>
+</div>
+<div class="relative w-11 h-11 flex items-center justify-center shrink-0 rounded-full bg-white/60 backdrop-blur-sm border border-white/60 shadow-sm">
+<svg class="w-11 h-11 -rotate-90" viewbox="0 0 44 44">
+<circle class="text-surface-container-high/60" cx="22" cy="22" fill="none" r="17" stroke="currentColor" stroke-width="3.5"></circle>
+<circle class="habit-ring text-tertiary-container transition-all duration-300 drop-shadow-[0_2px_4px_rgba(30,192,162,0.3)]" cx="22" cy="22" fill="none" r="17" stroke="currentColor" stroke-dasharray="106.8" stroke-dashoffset="53.4" stroke-linecap="round" stroke-width="3.5"></circle>
+</svg>
+<span class="habit-pct absolute font-label-sm text-label-sm text-on-surface font-semibold">50%</span>
+</div>
+</button>
+<button class="habit-card group relative w-full flex items-center justify-between p- space-md p-3.5 rounded-[24px] bg-gradient-to-br from-white/90 via-white/70 to-white/50 backdrop-blur-xl border border-white/90 shadow-[0_4px_16px_rgba(28,25,23,0.03),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_1px_rgba(255,255,255,0.3)] hover:shadow-[0_8px_24px_rgba(28,25,23,0.07)] hover:border-white transition-all active:scale-[0.98] text-left" data-progress="0" type="button">
+<div class="flex items-center gap-space-md min-w-0">
+<div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-surface-container-high via-white/50 to-surface-container-high/70 text-on-surface-variant border border-white/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[24px]">spa</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-title-md text-title-md text-on-surface truncate font-semibold">Mindfulness</span>
+<span class="habit-sub font-body-md text-body-md text-on-surface-variant truncate">10 min session</span>
+</div>
+</div>
+<div class="relative w-11 h-11 flex items-center justify-center shrink-0 rounded-full bg-white/60 backdrop-blur-sm border border-white/60 shadow-sm">
+<svg class="w-11 h-11 -rotate-90" viewbox="0 0 44 44">
+<circle class="text-surface-container-high/60" cx="22" cy="22" fill="none" r="17" stroke="currentColor" stroke-width="3.5"></circle>
+<circle class="habit-ring text-primary-container transition-all duration-300" cx="22" cy="22" fill="none" r="17" stroke="currentColor" stroke-dasharray="106.8" stroke-dashoffset="106.8" stroke-linecap="round" stroke-width="3.5"></circle>
+</svg>
+<span class="habit-pct absolute font-label-sm text-label-sm text-on-surface-variant font-medium">0%</span>
+</div>
+</button>
+</div>
+</section>
+<section aria-label="Weekly Activity" class="relative rounded-[32px] bg-white/55 backdrop-blur-2xl border border-white/80 p-margin shadow-[0_12px_40px_rgba(28,25,23,0.05),inset_0_1px_2px_rgba(255,255,255,0.95)] flex flex-col gap-space-md overflow-hidden">
+<div class="flex items-center justify-between">
+<div class="flex flex-col">
+<h2 class="font-title-lg text-title-lg text-on-surface font-bold">Weekly Activity</h2>
+<span class="font-body-md text-body-md text-on-surface-variant">Steady momentum this week</span>
+</div>
+<span class="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-secondary-container/90 to-white/70 backdrop-blur-md border border-white/70 text-on-secondary-container font-label-sm text-label-sm flex items-center gap-1 shadow-sm font-semibold">
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;">local_fire_department</span>
+        4-day streak
+      </span>
+</div>
+<div class="grid grid-cols-7 gap-space-sm items-end h-32 pt-space-sm">
+<div class="flex flex-col items-center gap-space-xs h-full justify-end">
+<div class="w-full max-w-[24px] rounded-full bg-primary-fixed/80 backdrop-blur-sm border border-white/60 h-[55%]"></div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">M</span>
+</div>
+<div class="flex flex-col items-center gap-space-xs h-full justify-end">
+<div class="w-full max-w-[24px] rounded-full bg-primary-fixed/80 backdrop-blur-sm border border-white/60 h-[78%]"></div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">T</span>
+</div>
+<div class="flex flex-col items-center gap-space-xs h-full justify-end">
+<div class="w-full max-w-[24px] rounded-full bg-primary-fixed/80 backdrop-blur-sm border border-white/60 h-[90%]"></div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">W</span>
+</div>
+<div class="flex flex-col items-center gap-space-xs h-full justify-end">
+<div class="w-full max-w-[24px] rounded-full bg-gradient-to-b from-primary-container to-[#f46f52] h-[70%] shadow-[0_4px_14px_rgba(255,138,113,0.45)] border border-white/50"></div>
+<span class="font-label-sm text-label-sm text-primary font-bold">T</span>
+</div>
+<div class="flex flex-col items-center gap-space-xs h-full justify-end">
+<div class="w-full max-w-[24px] rounded-full bg-surface-container-high/70 h-[25%]"></div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">F</span>
+</div>
+<div class="flex flex-col items-center gap-space-xs h-full justify-end">
+<div class="w-full max-w-[24px] rounded-full bg-surface-container-high/70 h-[25%]"></div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">S</span>
+</div>
+<div class="flex flex-col items-center gap-space-xs h-full justify-end">
+<div class="w-full max-w-[24px] rounded-full bg-surface-container-high/70 h-[25%]"></div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">S</span>
+</div>
+</div>
+</section>
+<section aria-label="Daily Statistics" class="grid grid-cols-2 gap-gutter">
+<div class="rounded-[28px] bg-gradient-to-br from-secondary-container/70 via-white/50 to-secondary-container/40 backdrop-blur-2xl border border-white/80 p-margin shadow-[0_10px_30px_rgba(28,25,23,0.04),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col justify-between gap-space-sm">
+<div class="w-10 h-10 rounded-full bg-white/90 backdrop-blur-md text-on-secondary-container flex items-center justify-center shadow-sm border border-white">
+<span class="material-symbols-outlined text-[20px]">schedule</span>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-md text-headline-md text-on-secondary-container font-bold">42 min</span>
+<span class="font-body-md text-body-md text-on-secondary-container/80 font-medium">Daily activity</span>
+</div>
+</div>
+<div class="rounded-[28px] bg-gradient-to-br from-primary-fixed/60 via-white/50 to-primary-fixed/30 backdrop-blur-2xl border border-white/80 p-margin shadow-[0_10px_30px_rgba(28,25,23,0.04),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col justify-between gap-space-sm">
+<div class="w-10 h-10 rounded-full bg-white/90 backdrop-blur-md text-on-primary-fixed flex items-center justify-center shadow-sm border border-white">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">task_alt</span>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-md text-headline-md text-on-primary-fixed font-bold">12 / 16</span>
+<span class="font-body-md text-body-md text-on-primary-fixed/80 font-medium">Completed habits</span>
+</div>
+</div>
+</section>
+</div>
+<script>
+  (function () {
+    const dayPills = document.querySelectorAll('.day-pill');
+    dayPills.forEach((pill) => {
+      pill.addEventListener('click', () => {
+        dayPills.forEach((p) => {
+          p.classList.remove('bg-gradient-to-br', 'from-[#ff8a71]', 'to-[#f46f52]', 'text-white', 'shadow-[0_6px_16px_rgba(255,138,113,0.42),inset_0_1px_1px_rgba(255,255,255,0.4)]', 'font-semibold');
+          p.classList.add('text-on-surface-variant');
+        });
+        pill.classList.remove('text-on-surface-variant');
+        pill.classList.add('bg-gradient-to-br', 'from-[#ff8a71]', 'to-[#f46f52]', 'text-white', 'shadow-[0_6px_16px_rgba(255,138,113,0.42),inset_0_1px_1px_rgba(255,255,255,0.4)]', 'font-semibold');
+      });
+    });
+
+    const habitCards = document.querySelectorAll('.habit-card');
+    const badge = document.getElementById('habits-badge');
+    const circumference = 106.8;
+
+    function updateBadge() {
+      let completed = 0;
+      habitCards.forEach((c) => {
+        if (parseInt(c.dataset.progress, 10) >= 100) completed++;
+      });
+      if (badge) badge.textContent = `${completed} of ${habitCards.length}`;
+    }
+
+    habitCards.forEach((card) => {
+      card.addEventListener('click', () => {
+        let pct = parseInt(card.dataset.progress, 10) || 0;
+        pct = pct >= 100 ? 0 : Math.min(100, pct + 25);
+        card.dataset.progress = pct;
+
+        const ring = card.querySelector('.habit-ring');
+        const label = card.querySelector('.habit-pct');
+        const sub = card.querySelector('.habit-sub');
+
+        if (ring) {
+          ring.style.strokeDashoffset = circumference - (circumference * pct) / 100;
+        }
+        if (label) {
+          if (pct >= 100) {
+            label.className = 'habit-pct absolute material-symbols-outlined text-[19px] text-primary';
+            label.style.fontVariationSettings = "'FILL' 1";
+            label.textContent = 'check';
+          } else {
+            label.className = 'habit-pct absolute font-label-sm text-label-sm text-on-surface font-semibold';
+            label.style.fontVariationSettings = '';
+            label.textContent = `${pct}%`;
+          }
+        }
+        if (sub && pct >= 100) {
+          sub.textContent = 'Completed';
+        } else if (sub && pct === 0) {
+          sub.textContent = 'Ready to start';
+        } else if (sub) {
+          sub.textContent = `${pct}% done`;
+        }
+        updateBadge();
+      });
+    });
+  })();
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe pointer-events-none" data-active-classes="text-primary font-semibold"><div class="mx-margin mb-space-md flex items-center gap-space-sm pointer-events-auto"><div class="flex-1 h-16 px-space-sm rounded-full bg-white/75 backdrop-blur-2xl border border-white/80 shadow-[0_12px_32px_rgba(28,25,23,0.1),inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-around"><a aria-current="page" class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-sm transition-colors text-primary font-semibold" data-path="today" href="#"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label-sm text-label-sm">Today</span></a><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-sm text-on-surface-variant hover:text-on-surface transition-colors" data-path="focus" href="#"><span class="material-symbols-outlined text-[22px]">timer</span><span class="font-label-sm text-label-sm">Focus</span></a><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-sm text-on-surface-variant hover:text-on-surface transition-colors" data-path="activity" href="#"><span class="material-symbols-outlined text-[22px]">bar_chart</span><span class="font-label-sm text-label-sm">Activity</span></a><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-sm text-on-surface-variant hover:text-on-surface transition-colors" data-path="settings" href="#"><span class="material-symbols-outlined text-[22px]">settings</span><span class="font-label-sm text-label-sm">Settings</span></a></div><button aria-label="Quick Add" class="w-14 h-14 min-w-[44px] min-h-[44px] rounded-full bg-gradient-to-br from-primary-container to-[#f46f52] text-white border border-white/60 shadow-[0_10px_26px_rgba(255,138,113,0.45),inset_0_1px_1px_rgba(255,255,255,0.6)] flex items-center justify-center hover:opacity-95 transition-all active:scale-95" type="button"><span class="material-symbols-outlined text-[26px]">add</span></button></div></nav></body></html>

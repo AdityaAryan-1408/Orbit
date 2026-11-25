@@ -1,0 +1,55 @@
+package com.orbit.app.core.datastore
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
+
+@Serializable
+enum class GlassTierPreference {
+    AUTO,
+    GLASS,
+    FROSTED_FAKE,
+    SOLID
+}
+
+enum class GlassTier {
+    A_GLASS,
+    B_FROSTED_FAKE,
+    C_SOLID
+}
+
+data class AccentSwatch(
+    val id: String,
+    val label: String,
+    val seedColorArgb: Long
+)
+
+object OrbitAccents {
+    val Coral = AccentSwatch("coral", "Warm Coral", 0xFFFF8A71)
+    val Mint = AccentSwatch("mint", "Crisp Mint", 0xFF3DDAB4)
+    val Sky = AccentSwatch("sky", "Calm Sky", 0xFF6B9EFF)
+    val Lavender = AccentSwatch("lavender", "Soft Lavender", 0xFFA78BFA)
+    val Amber = AccentSwatch("amber", "Golden Amber", 0xFFF5B041)
+    val Rose = AccentSwatch("rose", "Blush Rose", 0xFFF472B6)
+
+    val presets = listOf(Coral, Mint, Sky, Lavender, Amber, Rose)
+
+    fun byId(id: String): AccentSwatch = presets.firstOrNull { it.id == id } ?: Coral
+}
+
+data class AppearanceSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accentId: String = OrbitAccents.Coral.id,
+    val customAccentArgb: Long? = null,
+    val useDynamicColor: Boolean = false,
+    val glassTierPreference: GlassTierPreference = GlassTierPreference.AUTO,
+    val reduceTransparency: Boolean = false
+) {
+    val effectiveSeedArgb: Long
+        get() = customAccentArgb ?: OrbitAccents.byId(accentId).seedColorArgb
+}

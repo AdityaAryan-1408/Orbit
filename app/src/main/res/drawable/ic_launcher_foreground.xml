@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Center coral orb -->
+    <path
+        android:fillColor="#FF8A71"
+        android:pathData="M54,40a14,14 0 1,0 0,28a14,14 0 1,0 0,-28z" />
+    <!-- Inner core -->
+    <path
+        android:fillColor="#FFFBF7"
+        android:pathData="M54,49a5,5 0 1,0 0,10a5,5 0 1,0 0,-10z" />
+    <!-- Orbiting coral ring -->
+    <path
+        android:pathData="M29,48 A28,15 -22 1,1 79,60 A28,15 -22 1,1 29,48"
+        android:strokeWidth="3.5"
+        android:strokeColor="#FF8A71" />
+    <!-- Mint satellite arc -->
+    <path
+        android:pathData="M33,66 A26,14 15 0,0 75,62"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeColor="#3DDAB4" />
+    <path
+        android:fillColor="#3DDAB4"
+        android:pathData="M35,65a3.5,3.5 0 1,0 0,7a3.5,3.5 0 1,0 0,-7z" />
+</vector>
