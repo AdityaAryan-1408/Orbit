@@ -137,6 +137,6 @@ class GroqAiProvider @Inject constructor() {
 
     private companion object {
         const val GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
-        const val DEFAULT_MODEL = "llama-3.1-8b-instant"
+        const val DEFAULT_MODEL = "openai/gpt-oss-120b"
     }
 }
