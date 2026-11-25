@@ -7,6 +7,7 @@ import com.orbit.app.core.datastore.AppearanceSettings
 import com.orbit.app.core.datastore.GlassTierPreference
 import com.orbit.app.core.datastore.PreferencesRepository
 import com.orbit.app.core.datastore.ThemeMode
+import com.orbit.app.widget.NextRemindersWidgetUpdater
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +17,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository,
+    private val widgetUpdater: NextRemindersWidgetUpdater
 ) : ViewModel() {
 
     val appearanceSettings: StateFlow<AppearanceSettings> =
@@ -27,15 +29,24 @@ class SettingsViewModel @Inject constructor(
         )
 
     fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
+        viewModelScope.launch {
+            preferencesRepository.setThemeMode(mode)
+            widgetUpdater.requestUpdate()
+        }
     }
 
     fun setAccentPreset(swatch: AccentSwatch) {
-        viewModelScope.launch { preferencesRepository.setAccentPreset(swatch) }
+        viewModelScope.launch {
+            preferencesRepository.setAccentPreset(swatch)
+            widgetUpdater.requestUpdate()
+        }
     }
 
     fun setUseDynamicColor(enabled: Boolean) {
-        viewModelScope.launch { preferencesRepository.setUseDynamicColor(enabled) }
+        viewModelScope.launch {
+            preferencesRepository.setUseDynamicColor(enabled)
+            widgetUpdater.requestUpdate()
+        }
     }
 
     fun setGlassTierPreference(preference: GlassTierPreference) {

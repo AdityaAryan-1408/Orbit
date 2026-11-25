@@ -1,0 +1,47 @@
+package com.orbit.app.core.alarm
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+
+object OrbitNotificationChannels {
+    const val CHANNEL_REMINDERS = "orbit_reminders"
+    const val CHANNEL_ALARMS = "orbit_alarms"
+
+    fun ensureChannels(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val reminderChannel = NotificationChannel(
+            CHANNEL_REMINDERS,
+            "Reminders",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Scheduled reminders and timely nudges"
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 220, 120, 220)
+        }
+
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val alarmAudio = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        val alarmChannel = NotificationChannel(
+            CHANNEL_ALARMS,
+            "Alarms",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Time-critical alarms with snooze and dismiss actions"
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 400)
+            setSound(alarmSound, alarmAudio)
+        }
+
+        manager.createNotificationChannel(reminderChannel)
+        manager.createNotificationChannel(alarmChannel)
+    }
+}

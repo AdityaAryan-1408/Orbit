@@ -1,22 +1,14 @@
 package com.orbit.app.navigation
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -33,16 +27,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.orbit.app.core.datastore.AppearanceSettings
 import com.orbit.app.core.designsystem.components.FloatingPillNav
-import com.orbit.app.core.designsystem.components.GlassChip
 import com.orbit.app.core.designsystem.components.OrbitBackdrop
 import com.orbit.app.core.designsystem.components.OrbitNavItem
 import com.orbit.app.core.designsystem.theme.LocalHazeState
-import com.orbit.app.core.designsystem.theme.LocalOrbitColors
 import com.orbit.app.feature.activity.ActivityScreen
 import com.orbit.app.feature.focus.FocusScreen
+import com.orbit.app.feature.reminders.QuickAddReminderSheet
+import com.orbit.app.feature.reminders.ReliabilityCheckSheet
 import com.orbit.app.feature.settings.SettingsScreen
 import com.orbit.app.feature.settings.SettingsViewModel
 import com.orbit.app.feature.today.TodayScreen
+import com.orbit.app.feature.today.TodayViewModel
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.serialization.Serializable
 
@@ -53,7 +48,14 @@ sealed interface OrbitRoute {
     @Serializable data object Settings : OrbitRoute
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun NavDestination?.tabIndex(): Int = when {
+    this?.hasRoute<OrbitRoute.Today>() == true -> 0
+    this?.hasRoute<OrbitRoute.Focus>() == true -> 1
+    this?.hasRoute<OrbitRoute.Activity>() == true -> 2
+    this?.hasRoute<OrbitRoute.Settings>() == true -> 3
+    else -> 0
+}
+
 @Composable
 fun OrbitRootScaffold(
     settings: AppearanceSettings,
@@ -63,9 +65,12 @@ fun OrbitRootScaffold(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val hazeState = LocalHazeState.current
-    val colors = LocalOrbitColors.current
+
+    val todayViewModel: TodayViewModel = hiltViewModel()
+    val reminders by todayViewModel.reminders.collectAsStateWithLifecycle()
 
     var showQuickAdd by remember { mutableStateOf(false) }
+    var showReliabilityCheck by remember { mutableStateOf(false) }
 
     val navItems = remember {
         listOf<OrbitNavItem<OrbitRoute>>(
@@ -88,11 +93,52 @@ fun OrbitRootScaffold(
             NavHost(
                 navController = navController,
                 startDestination = OrbitRoute.Today,
+                enterTransition = {
+                    val forward = targetState.destination.tabIndex() >= initialState.destination.tabIndex()
+                    slideIntoContainer(
+                        towards = if (forward) {
+                            AnimatedContentTransitionScope.SlideDirection.Left
+                        } else {
+                            AnimatedContentTransitionScope.SlideDirection.Right
+                        },
+                        animationSpec = tween(260)
+                    )
+                },
+                exitTransition = {
+                    val forward = targetState.destination.tabIndex() >= initialState.destination.tabIndex()
+                    slideOutOfContainer(
+                        towards = if (forward) {
+                            AnimatedContentTransitionScope.SlideDirection.Left
+                        } else {
+                            AnimatedContentTransitionScope.SlideDirection.Right
+                        },
+                        animationSpec = tween(260)
+                    )
+                },
+                popEnterTransition = {
+                    slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Right,
+                        animationSpec = tween(260)
+                    )
+                },
+                popExitTransition = {
+                    slideOutOfContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Right,
+                        animationSpec = tween(260)
+                    )
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .hazeSource(state = hazeState)
             ) {
-                composable<OrbitRoute.Today> { TodayScreen() }
+                composable<OrbitRoute.Today> {
+                    TodayScreen(
+                        reminders = reminders,
+                        onToggleReminder = todayViewModel::toggleReminder,
+                        onDeleteReminder = todayViewModel::deleteReminder,
+                        onOpenReliabilityCheck = { showReliabilityCheck = true }
+                    )
+                }
                 composable<OrbitRoute.Focus> { FocusScreen() }
                 composable<OrbitRoute.Activity> { ActivityScreen() }
                 composable<OrbitRoute.Settings> {
@@ -126,41 +172,16 @@ fun OrbitRootScaffold(
     }
 
     if (showQuickAdd) {
-        ModalBottomSheet(
-            onDismissRequest = { showQuickAdd = false },
-            containerColor = colors.surfaceElevated,
-            contentColor = colors.textPrimary
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text(
-                    text = "New Entry",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.textPrimary
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Habit", "Task", "Reminder", "Focus").forEachIndexed { idx, label ->
-                        GlassChip(selected = idx == 0, onClick = { showQuickAdd = false }) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (idx == 0) colors.accentText else colors.textPrimary
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = "Creation flows will be wired in Phases 2 & 5.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(bottom = 16.dp)
-                )
-            }
-        }
+        QuickAddReminderSheet(
+            onDismiss = { showQuickAdd = false },
+            onCreate = todayViewModel::createReminder
+        )
+    }
+
+    if (showReliabilityCheck) {
+        ReliabilityCheckSheet(
+            onDismiss = { showReliabilityCheck = false },
+            onStatusUpdated = {}
+        )
     }
 }

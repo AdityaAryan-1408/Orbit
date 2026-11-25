@@ -8,6 +8,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
 
 @Entity(tableName = "app_metadata")
 data class AppMetadataEntity(
@@ -25,11 +27,22 @@ interface AppMetadataDao {
     suspend fun upsert(entity: AppMetadataEntity)
 }
 
+class OrbitTypeConverters {
+    @TypeConverter
+    fun fromRecurrenceType(value: RecurrenceType): String = value.name
+
+    @TypeConverter
+    fun toRecurrenceType(value: String): RecurrenceType =
+        runCatching { RecurrenceType.valueOf(value) }.getOrDefault(RecurrenceType.NONE)
+}
+
 @Database(
-    entities = [AppMetadataEntity::class],
-    version = 1,
+    entities = [AppMetadataEntity::class, ReminderEntity::class],
+    version = 2,
     exportSchema = false
 )
+@TypeConverters(OrbitTypeConverters::class)
 abstract class OrbitDatabase : RoomDatabase() {
     abstract fun appMetadataDao(): AppMetadataDao
+    abstract fun reminderDao(): ReminderDao
 }
