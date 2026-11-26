@@ -24,12 +24,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -71,6 +74,19 @@ class TodayViewModel @Inject constructor(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList()
+    )
+
+    val activeDates: StateFlow<Set<LocalDate>> = combine(reminders, tasks) { rList, tList ->
+        val zone = ZoneId.systemDefault()
+        val rDates = rList.filter { it.isEnabled }.map {
+            Instant.ofEpochMilli(it.triggerAtEpochMs).atZone(zone).toLocalDate()
+        }
+        val tDates = tList.map { LocalDate.ofEpochDay(it.dueDateEpochDay) }
+        (rDates + tDates).toSet()
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptySet()
     )
 
     val inboxCount: StateFlow<Int> = notificationRepository.activeCount.stateIn(
@@ -162,7 +178,13 @@ class TodayViewModel @Inject constructor(
         isAlarm: Boolean,
         recurrence: RecurrenceType,
         recurrenceDaysMask: Int,
-        snoozeChallengeType: SnoozeChallengeType = SnoozeChallengeType.NONE
+        snoozeMinutes: Int = 10,
+        snoozeChallengeType: SnoozeChallengeType = SnoozeChallengeType.NONE,
+        snoozeChallengeCount: Int = 1,
+        customTuneUri: String? = null,
+        tuneStartMs: Long = 0L,
+        tuneEndMs: Long = 0L,
+        remindDayBeforeMultiple: Boolean = false
     ) {
         if (title.isBlank()) return
         viewModelScope.launch {
@@ -173,7 +195,13 @@ class TodayViewModel @Inject constructor(
                 isAlarm = isAlarm,
                 recurrence = recurrence,
                 recurrenceDaysMask = recurrenceDaysMask,
-                snoozeChallengeType = snoozeChallengeType
+                snoozeMinutes = snoozeMinutes,
+                snoozeChallengeType = snoozeChallengeType,
+                snoozeChallengeCount = snoozeChallengeCount,
+                customTuneUri = customTuneUri,
+                tuneStartMs = tuneStartMs,
+                tuneEndMs = tuneEndMs,
+                remindDayBeforeMultiple = remindDayBeforeMultiple
             )
         }
     }

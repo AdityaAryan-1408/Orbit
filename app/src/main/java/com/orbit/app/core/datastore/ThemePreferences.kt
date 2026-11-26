@@ -53,7 +53,8 @@ data class AppearanceSettings(
     val captureAllNotifications: Boolean = false,
     val briefPeriodHours: Int = 12,
     val aiCloudEnabled: Boolean = false,
-    val hasGroqApiKey: Boolean = false
+    val hasGroqApiKey: Boolean = false,
+    val userName: String = "Aditya"
 ) {
     val effectiveSeedArgb: Long
         get() = customAccentArgb ?: OrbitAccents.byId(accentId).seedColorArgb

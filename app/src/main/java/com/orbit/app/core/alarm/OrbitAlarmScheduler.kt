@@ -7,6 +7,10 @@ import android.content.Intent
 import com.orbit.app.MainActivity
 import com.orbit.app.core.database.ReminderEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,6 +28,39 @@ class OrbitAlarmScheduler @Inject constructor(
             return
         }
         scheduleAt(reminder.id, reminder.triggerAtEpochMs, reminder.isAlarm)
+        scheduleDayBeforeNudges(reminder)
+    }
+
+    private fun scheduleDayBeforeNudges(reminder: ReminderEntity) {
+        cancelDayBeforeNudges(reminder.id)
+        if (!reminder.remindDayBeforeMultiple || reminder.isAlarm) return
+
+        val now = System.currentTimeMillis()
+        val triggerDate = Instant.ofEpochMilli(reminder.triggerAtEpochMs)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+        val dayBefore = triggerDate.minusDays(1)
+        val nudgeHours = listOf(9, 13, 18, 21)
+
+        nudgeHours.forEachIndexed { idx, hour ->
+            val nudgeTime = ZonedDateTime.of(dayBefore, LocalTime.of(hour, 0), ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+            if (nudgeTime > now) {
+                val pi = buildNudgePendingIntent(reminder.id, idx)
+                if (canScheduleExactAlarms()) {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nudgeTime, pi)
+                } else {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nudgeTime, pi)
+                }
+            }
+        }
+    }
+
+    private fun cancelDayBeforeNudges(reminderId: Long) {
+        for (idx in 0 until 4) {
+            alarmManager.cancel(buildNudgePendingIntent(reminderId, idx))
+        }
     }
 
     fun scheduleSnooze(reminderId: Long, isAlarm: Boolean, snoozeAtEpochMs: Long) {
@@ -62,6 +99,7 @@ class OrbitAlarmScheduler @Inject constructor(
 
     fun cancel(reminderId: Long) {
         alarmManager.cancel(buildTriggerPendingIntent(reminderId))
+        cancelDayBeforeNudges(reminderId)
     }
 
     private fun buildTriggerPendingIntent(reminderId: Long): PendingIntent {
@@ -72,6 +110,21 @@ class OrbitAlarmScheduler @Inject constructor(
         return PendingIntent.getBroadcast(
             context,
             reminderId.toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun buildNudgePendingIntent(reminderId: Long, nudgeIndex: Int): PendingIntent {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_TRIGGER
+            putExtra(AlarmReceiver.EXTRA_REMINDER_ID, reminderId)
+            putExtra(AlarmReceiver.EXTRA_IS_DAY_BEFORE_NUDGE, true)
+            putExtra(AlarmReceiver.EXTRA_NUDGE_INDEX, nudgeIndex)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            (reminderId * 100 + 10 + nudgeIndex).toInt(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

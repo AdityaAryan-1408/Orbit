@@ -39,6 +39,7 @@ class PreferencesRepository @Inject constructor(
         val BRIEF_PERIOD_HOURS = intPreferencesKey("brief_period_hours")
         val AI_CLOUD_ENABLED = booleanPreferencesKey("ai_cloud_enabled")
         val ENCRYPTED_GROQ_API_KEY = stringPreferencesKey("encrypted_groq_api_key")
+        val USER_NAME = stringPreferencesKey("user_name")
     }
 
     val appearanceSettings: Flow<AppearanceSettings> = context.orbitDataStore.data
@@ -64,7 +65,8 @@ class PreferencesRepository @Inject constructor(
                 captureAllNotifications = prefs[Keys.CAPTURE_ALL_NOTIFICATIONS] ?: false,
                 briefPeriodHours = prefs[Keys.BRIEF_PERIOD_HOURS] ?: 12,
                 aiCloudEnabled = prefs[Keys.AI_CLOUD_ENABLED] ?: false,
-                hasGroqApiKey = !prefs[Keys.ENCRYPTED_GROQ_API_KEY].isNullOrBlank()
+                hasGroqApiKey = !prefs[Keys.ENCRYPTED_GROQ_API_KEY].isNullOrBlank(),
+                userName = prefs[Keys.USER_NAME] ?: "Aditya"
             )
         }
 
@@ -130,5 +132,12 @@ class PreferencesRepository @Inject constructor(
         val prefs = context.orbitDataStore.data.first()
         val encrypted = prefs[Keys.ENCRYPTED_GROQ_API_KEY].orEmpty()
         return keystoreCipher.decrypt(encrypted)
+    }
+
+    suspend fun setUserName(name: String) {
+        val trimmed = name.trim()
+        context.orbitDataStore.edit {
+            if (trimmed.isEmpty()) it.remove(Keys.USER_NAME) else it[Keys.USER_NAME] = trimmed
+        }
     }
 }

@@ -3,9 +3,8 @@ package com.orbit.app.feature.reminders
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.media.Ringtone
-import android.media.RingtoneManager
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -31,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orbit.app.core.alarm.AlarmReceiver
+import com.orbit.app.core.alarm.AlarmRingingService
 import com.orbit.app.core.database.SnoozeChallengeType
 import com.orbit.app.core.datastore.AppearanceSettings
 import com.orbit.app.core.datastore.PreferencesRepository
@@ -58,7 +59,7 @@ class AlarmRingActivity : ComponentActivity() {
 
     @Inject lateinit var preferencesRepository: PreferencesRepository
 
-    private var ringtone: Ringtone? = null
+    private var onVolumeKeyPressed: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,14 +71,9 @@ class AlarmRingActivity : ComponentActivity() {
         val challengeType = intent.getStringExtra(EXTRA_CHALLENGE_TYPE)?.let {
             runCatching { SnoozeChallengeType.valueOf(it) }.getOrNull()
         } ?: SnoozeChallengeType.NONE
+        val challengeCount = intent.getIntExtra(EXTRA_CHALLENGE_COUNT, 1).coerceIn(1, 5)
         val startInChallenge = intent.getBooleanExtra(EXTRA_START_IN_CHALLENGE, false)
         val timeText = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
-
-        if (!startInChallenge) {
-            val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            ringtone = RingtoneManager.getRingtone(this, alarmUri)?.apply { play() }
-        }
 
         setContent {
             val settings by preferencesRepository.appearanceSettings.collectAsStateWithLifecycle(
@@ -86,11 +82,18 @@ class AlarmRingActivity : ComponentActivity() {
             var showingChallenge by remember {
                 mutableStateOf(startInChallenge && challengeType != SnoozeChallengeType.NONE)
             }
-            val challenge = remember(challengeType) {
-                SnoozeChallengeGenerator.generate(challengeType)
+            var questionIndex by remember { mutableIntStateOf(0) }
+            var challenge by remember(challengeType, questionIndex) {
+                mutableStateOf(SnoozeChallengeGenerator.generate(challengeType))
             }
             var answerInput by remember { mutableStateOf("") }
             var wrongAttempt by remember { mutableStateOf(false) }
+
+            onVolumeKeyPressed = {
+                if (challengeType != SnoozeChallengeType.NONE) {
+                    showingChallenge = true
+                }
+            }
 
             OrbitTheme(settings = settings) {
                 val colors = LocalOrbitColors.current
@@ -125,15 +128,23 @@ class AlarmRingActivity : ComponentActivity() {
                                     color = colors.textPrimary
                                 )
 
-                                if (showingChallenge && challenge != null) {
+                                val activeChallenge = challenge
+                                if (showingChallenge && activeChallenge != null) {
+                                    if (challengeCount > 1) {
+                                        Text(
+                                            text = "Question ${questionIndex + 1} of $challengeCount",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.textSecondary
+                                        )
+                                    }
                                     Text(
-                                        text = challenge.prompt,
+                                        text = activeChallenge.prompt,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = colors.accentText
                                     )
-                                    if (challenge.memorySequence != null) {
+                                    if (activeChallenge.memorySequence != null) {
                                         Text(
-                                            text = challenge.memorySequence.toCharArray().joinToString(" • "),
+                                            text = activeChallenge.memorySequence.toCharArray().joinToString(" • "),
                                             style = MaterialTheme.typography.headlineMedium,
                                             color = colors.textPrimary
                                         )
@@ -160,8 +171,14 @@ class AlarmRingActivity : ComponentActivity() {
                                     }
                                     Button(
                                         onClick = {
-                                            if (SnoozeChallengeGenerator.verify(challenge, answerInput)) {
-                                                dispatchSnooze(reminderId)
+                                            if (SnoozeChallengeGenerator.verify(activeChallenge, answerInput)) {
+                                                if (questionIndex + 1 < challengeCount) {
+                                                    questionIndex++
+                                                    answerInput = ""
+                                                    wrongAttempt = false
+                                                } else {
+                                                    dispatchSnooze(reminderId)
+                                                }
                                             } else {
                                                 wrongAttempt = true
                                             }
@@ -175,7 +192,13 @@ class AlarmRingActivity : ComponentActivity() {
                                             .fillMaxWidth()
                                             .height(52.dp)
                                     ) {
-                                        Text("Verify & Snooze ${snoozeMinutes}m")
+                                        Text(
+                                            if (questionIndex + 1 < challengeCount) {
+                                                "Next Question"
+                                            } else {
+                                                "Verify & Snooze ${snoozeMinutes}m"
+                                            }
+                                        )
                                     }
                                 } else {
                                     Spacer(Modifier.height(8.dp))
@@ -185,7 +208,7 @@ class AlarmRingActivity : ComponentActivity() {
                                     ) {
                                         OutlinedButton(
                                             onClick = {
-                                                if (challenge != null) {
+                                                if (activeChallenge != null) {
                                                     showingChallenge = true
                                                 } else {
                                                     dispatchSnooze(reminderId)
@@ -200,7 +223,7 @@ class AlarmRingActivity : ComponentActivity() {
                                         }
                                         Button(
                                             onClick = {
-                                                stopRingtone()
+                                                AlarmRingingService.stop(this@AlarmRingActivity)
                                                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                                                 nm.cancel(reminderId.toInt())
                                                 finish()
@@ -226,8 +249,24 @@ class AlarmRingActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Prevent hardware volume keys from silencing or snoozing the alarm;
+     * instead open the Smart Snooze Challenge if configured.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE -> {
+                onVolumeKeyPressed?.invoke()
+                true
+            }
+            else -> super.onKeyDown(keyCode, event)
+        }
+    }
+
     private fun dispatchSnooze(reminderId: Long) {
-        stopRingtone()
+        AlarmRingingService.stop(this)
         sendBroadcast(
             Intent(this, AlarmReceiver::class.java).apply {
                 action = AlarmReceiver.ACTION_SNOOZE
@@ -238,20 +277,11 @@ class AlarmRingActivity : ComponentActivity() {
         finish()
     }
 
-    private fun stopRingtone() {
-        runCatching { ringtone?.stop() }
-        ringtone = null
-    }
-
-    override fun onDestroy() {
-        stopRingtone()
-        super.onDestroy()
-    }
-
     companion object {
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_SNOOZE_MINUTES = "extra_snooze_minutes"
         const val EXTRA_CHALLENGE_TYPE = "extra_challenge_type"
+        const val EXTRA_CHALLENGE_COUNT = "extra_challenge_count"
         const val EXTRA_START_IN_CHALLENGE = "extra_start_in_challenge"
     }
 }

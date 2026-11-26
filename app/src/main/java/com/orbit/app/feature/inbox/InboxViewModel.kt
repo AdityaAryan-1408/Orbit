@@ -10,17 +10,27 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class InboxFilter {
     ALL,
-    IMPORTANT,
-    APPS
+    IMPORTANT
 }
+
+data class NotificationGroup(
+    val packageName: String,
+    val appName: String,
+    val items: List<CapturedNotificationEntity>,
+    val unreadCount: Int,
+    val latestEpochMs: Long,
+    val isPrioritized: Boolean
+)
 
 @HiltViewModel
 class InboxViewModel @Inject constructor(
@@ -30,6 +40,9 @@ class InboxViewModel @Inject constructor(
 
     val searchQuery = MutableStateFlow("")
     val selectedFilter = MutableStateFlow(InboxFilter.ALL)
+
+    private val _expandedPackages = MutableStateFlow<Set<String>>(emptySet())
+    val expandedPackages: StateFlow<Set<String>> = _expandedPackages.asStateFlow()
 
     val captureAllNotifications: StateFlow<Boolean> =
         preferencesRepository.appearanceSettings
@@ -47,17 +60,21 @@ class InboxViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
-    val notifications: StateFlow<List<CapturedNotificationEntity>> = combine(
+    val groups: StateFlow<List<NotificationGroup>> = combine(
         notificationRepository.recentNotifications,
+        notificationRepository.appRules,
         searchQuery,
         selectedFilter
-    ) { items, query, filter ->
+    ) { items, rules, query, filter ->
+        val ruleMap = rules.associateBy { it.packageName }
         val q = query.trim().lowercase()
-        items.filter { item ->
+
+        val filtered = items.filter { item ->
+            val rule = ruleMap[item.packageName]
+            val effectiveImportant = if (rule != null) rule.isPrioritized else item.isImportant
             val matchesFilter = when (filter) {
                 InboxFilter.ALL -> true
-                InboxFilter.IMPORTANT -> item.isImportant
-                InboxFilter.APPS -> true
+                InboxFilter.IMPORTANT -> effectiveImportant
             }
             val matchesQuery = q.isEmpty() ||
                 item.title.lowercase().contains(q) ||
@@ -65,6 +82,22 @@ class InboxViewModel @Inject constructor(
                 item.appName.lowercase().contains(q)
             matchesFilter && matchesQuery
         }
+
+        filtered
+            .groupBy { it.packageName }
+            .map { (pkg, pkgItems) ->
+                val sorted = pkgItems.sortedByDescending { it.postedAtEpochMs }
+                val rule = ruleMap[pkg]
+                NotificationGroup(
+                    packageName = pkg,
+                    appName = sorted.first().appName,
+                    items = sorted,
+                    unreadCount = sorted.count { !it.isRead },
+                    latestEpochMs = sorted.first().postedAtEpochMs,
+                    isPrioritized = rule?.isPrioritized ?: sorted.any { it.isImportant }
+                )
+            }
+            .sortedByDescending { it.latestEpochMs }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -81,8 +114,14 @@ class InboxViewModel @Inject constructor(
         selectedFilter.value = filter
     }
 
-    fun archive(id: Long) {
-        viewModelScope.launch { notificationRepository.archiveNotification(id) }
+    fun toggleGroupExpanded(packageName: String) {
+        _expandedPackages.update { current ->
+            if (packageName in current) current - packageName else current + packageName
+        }
+    }
+
+    fun markGroupAsRead(packageName: String) {
+        viewModelScope.launch { notificationRepository.markGroupAsRead(packageName) }
     }
 
     fun excludeApp(packageName: String, appName: String, excluded: Boolean) {

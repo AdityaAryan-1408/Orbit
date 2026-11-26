@@ -28,11 +28,17 @@ interface NotificationDao {
     )
     suspend fun getSince(sinceEpochMs: Long): List<CapturedNotificationEntity>
 
-    @Query("SELECT COUNT(*) FROM captured_notifications WHERE isArchived = 0")
+    @Query("SELECT COUNT(*) FROM captured_notifications WHERE isArchived = 0 AND isRead = 0")
     fun observeActiveCount(): Flow<Int>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: CapturedNotificationEntity): Long
+
+    @Query("UPDATE captured_notifications SET isRead = 1 WHERE packageName = :packageName")
+    suspend fun markGroupAsRead(packageName: String)
+
+    @Query("UPDATE captured_notifications SET isImportant = :important WHERE packageName = :packageName")
+    suspend fun setImportantByPackage(packageName: String, important: Boolean)
 
     @Query("UPDATE captured_notifications SET isArchived = 1 WHERE id = :id")
     suspend fun archiveById(id: Long)

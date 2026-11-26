@@ -22,7 +22,8 @@ data class CapturedNotificationEntity(
     val category: String = "",
     val postedAtEpochMs: Long,
     val isImportant: Boolean = false,
-    val isArchived: Boolean = false
+    val isArchived: Boolean = false,
+    val isRead: Boolean = false
 )
 
 @Entity(tableName = "app_notification_rules")

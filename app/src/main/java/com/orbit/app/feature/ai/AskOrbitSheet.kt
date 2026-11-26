@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.orbit.app.core.ai.OrbitAiResponse
 import com.orbit.app.core.ai.OrbitAiSource
 import com.orbit.app.core.designsystem.components.GlassChip
+import com.orbit.app.core.designsystem.components.OrbitMarkdownText
 import com.orbit.app.core.designsystem.theme.LocalOrbitColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -182,10 +183,8 @@ fun AskOrbitSheet(
                             )
                         }
                     }
-                    Text(
-                        text = response.answer,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.textPrimary
+                    OrbitMarkdownText(
+                        markdown = response.answer
                     )
                 }
             }

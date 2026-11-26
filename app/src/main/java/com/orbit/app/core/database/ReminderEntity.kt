@@ -11,6 +11,7 @@ enum class RecurrenceType {
     NONE,
     DAILY,
     WEEKLY,
+    YEARLY,
     CUSTOM_DAYS
 }
 
@@ -33,6 +34,11 @@ data class ReminderEntity(
     val isEnabled: Boolean = true,
     val snoozeMinutes: Int = 10,
     val snoozeChallengeType: SnoozeChallengeType = SnoozeChallengeType.NONE,
+    val snoozeChallengeCount: Int = 1,
+    val customTuneUri: String? = null,
+    val tuneStartMs: Long = 0L,
+    val tuneEndMs: Long = 0L,
+    val remindDayBeforeMultiple: Boolean = false,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val lastFiredAtEpochMs: Long? = null
 )
@@ -65,6 +71,12 @@ object RecurrenceCalculator {
             RecurrenceType.WEEKLY -> {
                 while (!candidate.isAfter(nowZdt)) {
                     candidate = candidate.plusWeeks(1)
+                }
+                candidate.toInstant().toEpochMilli()
+            }
+            RecurrenceType.YEARLY -> {
+                while (!candidate.isAfter(nowZdt)) {
+                    candidate = candidate.plusYears(1)
                 }
                 candidate.toInstant().toEpochMilli()
             }

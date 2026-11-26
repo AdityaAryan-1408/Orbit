@@ -26,7 +26,12 @@ class ReminderRepository @Inject constructor(
         recurrence: RecurrenceType = RecurrenceType.NONE,
         recurrenceDaysMask: Int = 0,
         snoozeMinutes: Int = 10,
-        snoozeChallengeType: SnoozeChallengeType = SnoozeChallengeType.NONE
+        snoozeChallengeType: SnoozeChallengeType = SnoozeChallengeType.NONE,
+        snoozeChallengeCount: Int = 1,
+        customTuneUri: String? = null,
+        tuneStartMs: Long = 0L,
+        tuneEndMs: Long = 0L,
+        remindDayBeforeMultiple: Boolean = false
     ): Long {
         val entity = ReminderEntity(
             title = title.trim(),
@@ -36,8 +41,13 @@ class ReminderRepository @Inject constructor(
             recurrence = recurrence,
             recurrenceDaysMask = recurrenceDaysMask,
             isEnabled = true,
-            snoozeMinutes = snoozeMinutes,
-            snoozeChallengeType = snoozeChallengeType
+            snoozeMinutes = snoozeMinutes.coerceIn(1, 60),
+            snoozeChallengeType = snoozeChallengeType,
+            snoozeChallengeCount = snoozeChallengeCount.coerceIn(1, 5),
+            customTuneUri = customTuneUri,
+            tuneStartMs = tuneStartMs,
+            tuneEndMs = tuneEndMs,
+            remindDayBeforeMultiple = remindDayBeforeMultiple
         )
         val id = reminderDao.insert(entity)
         alarmScheduler.schedule(entity.copy(id = id))

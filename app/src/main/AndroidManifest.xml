@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:name=".OrbitApplication"
@@ -75,6 +77,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/daily_brief_widget_info" />
         </receiver>
+
+        <service
+            android:name=".core.alarm.AlarmRingingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".core.notifications.OrbitNotificationListenerService"

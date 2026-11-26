@@ -42,6 +42,7 @@ import com.orbit.app.feature.reminders.QuickAddReminderSheet
 import com.orbit.app.feature.reminders.ReliabilityCheckSheet
 import com.orbit.app.feature.settings.SettingsScreen
 import com.orbit.app.feature.settings.SettingsViewModel
+import com.orbit.app.feature.today.CalendarMonthSheet
 import com.orbit.app.feature.today.TodayScreen
 import com.orbit.app.feature.today.TodayViewModel
 import dev.chrisbanes.haze.hazeSource
@@ -79,6 +80,7 @@ fun OrbitRootScaffold(
     val habits by todayViewModel.habits.collectAsStateWithLifecycle()
     val tasks by todayViewModel.tasks.collectAsStateWithLifecycle()
     val reminders by todayViewModel.reminders.collectAsStateWithLifecycle()
+    val activeDates by todayViewModel.activeDates.collectAsStateWithLifecycle()
     val inboxCount by todayViewModel.inboxCount.collectAsStateWithLifecycle()
     val dailyBrief by todayViewModel.dailyBrief.collectAsStateWithLifecycle()
     val aiLoading by todayViewModel.aiLoading.collectAsStateWithLifecycle()
@@ -90,6 +92,7 @@ fun OrbitRootScaffold(
     var showReliabilityCheck by remember { mutableStateOf(false) }
     var showDailyBrief by remember { mutableStateOf(false) }
     var showAssistant by remember { mutableStateOf(false) }
+    var showCalendar by remember { mutableStateOf(false) }
 
     val navItems = remember {
         listOf<OrbitNavItem<OrbitRoute>>(
@@ -152,6 +155,7 @@ fun OrbitRootScaffold(
             ) {
                 composable<OrbitRoute.Today> {
                     TodayScreen(
+                        userName = settings.userName,
                         selectedDate = selectedDate,
                         habits = habits,
                         tasks = tasks,
@@ -159,6 +163,7 @@ fun OrbitRootScaffold(
                         inboxCount = inboxCount,
                         dailyBrief = dailyBrief,
                         onSelectDate = todayViewModel::selectDate,
+                        onOpenCalendar = { showCalendar = true },
                         onIncrementHabit = todayViewModel::incrementHabit,
                         onArchiveHabit = todayViewModel::archiveHabit,
                         onToggleTask = todayViewModel::toggleTask,
@@ -244,6 +249,9 @@ fun OrbitRootScaffold(
     if (showDailyBrief) {
         DailyBriefSheet(
             snapshot = dailyBrief,
+            aiLoading = aiLoading,
+            aiResponse = aiResponse,
+            onGenerateAiBrief = { todayViewModel.askOrbit("Summarize my daily brief and priorities concisely.") },
             onPeriodChange = todayViewModel::setBriefPeriodHours,
             onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
             onDismiss = { showDailyBrief = false }
@@ -257,6 +265,15 @@ fun OrbitRootScaffold(
             response = aiResponse,
             onAsk = todayViewModel::askOrbit,
             onDismiss = { showAssistant = false }
+        )
+    }
+
+    if (showCalendar) {
+        CalendarMonthSheet(
+            selectedDate = selectedDate,
+            activeDates = activeDates,
+            onSelectDate = todayViewModel::selectDate,
+            onDismiss = { showCalendar = false }
         )
     }
 }

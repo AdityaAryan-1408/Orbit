@@ -1,5 +1,13 @@
 package com.orbit.app.feature.reminders
 
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.net.Uri
+import java.io.File
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,18 +25,32 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -39,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.orbit.app.core.database.HabitCategory
@@ -83,9 +106,16 @@ fun QuickAddReminderSheet(
         isAlarm: Boolean,
         recurrence: RecurrenceType,
         recurrenceDaysMask: Int,
-        snoozeChallengeType: SnoozeChallengeType
+        snoozeMinutes: Int,
+        snoozeChallengeType: SnoozeChallengeType,
+        snoozeChallengeCount: Int,
+        customTuneUri: String?,
+        tuneStartMs: Long,
+        tuneEndMs: Long,
+        remindDayBeforeMultiple: Boolean
     ) -> Unit
 ) {
+    val context = LocalContext.current
     val colors = LocalOrbitColors.current
     var activeTab by remember { mutableStateOf(QuickAddTab.HABIT) }
     var title by remember { mutableStateOf("") }
@@ -98,18 +128,61 @@ fun QuickAddReminderSheet(
     var habitColorArgb by remember { mutableLongStateOf(OrbitAccents.Coral.seedColorArgb) }
     var habitDaysMask by remember { mutableIntStateOf(0b1111111) }
 
-    // Reminder/Alarm state
-    var recurrence by remember { mutableStateOf(RecurrenceType.NONE) }
-    var daysMask by remember { mutableIntStateOf(0) }
-    var triggerAtMs by remember { mutableLongStateOf(System.currentTimeMillis() + 5 * 60_000L) }
-    var challengeType by remember { mutableStateOf(SnoozeChallengeType.NONE) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    // Reminder state
+    var reminderDate by remember { mutableStateOf(LocalDate.now()) }
+    var reminderTime by remember { mutableStateOf(LocalTime.of(9, 0)) }
+    var reminderRecurrence by remember { mutableStateOf(RecurrenceType.NONE) }
+    var reminderDaysMask by remember { mutableIntStateOf(0) }
+    var remindDayBeforeMultiple by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showReminderTimePicker by remember { mutableStateOf(false) }
 
-    val formattedTime = remember(triggerAtMs) {
-        Instant.ofEpochMilli(triggerAtMs)
-            .atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("EEE, h:mm a"))
+    // Alarm state (supports multiple times like 6:50, 6:55, 7:00 + custom tune & crop + snooze duration + challenge count)
+    var alarmTimes by remember { mutableStateOf(listOf(LocalTime.of(7, 0))) }
+    var showAlarmTimePicker by remember { mutableStateOf(false) }
+    var alarmRecurrence by remember { mutableStateOf(RecurrenceType.DAILY) }
+    var alarmDaysMask by remember { mutableIntStateOf(0b1111111) }
+    var snoozeMinutes by remember { mutableIntStateOf(10) }
+    var challengeType by remember { mutableStateOf(SnoozeChallengeType.MATH) }
+    var challengeCount by remember { mutableIntStateOf(1) }
+
+    // Custom tune & crop state
+    var customTuneUri by remember { mutableStateOf<String?>(null) }
+    var tuneDurationMs by remember { mutableLongStateOf(0L) }
+    var tuneRange by remember { mutableStateOf(0f..1f) }
+    var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var isPreviewing by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching {
+                previewPlayer?.stop()
+                previewPlayer?.release()
+            }
+        }
     }
+
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            // Copy into app-private tunes/ folder so playback works reliably after reboot & in background service
+            val localUri = copyTuneToAppStorage(context, uri) ?: uri
+            customTuneUri = localUri.toString()
+            val duration = readAudioDurationMs(context, localUri)
+            tuneDurationMs = duration
+            tuneRange = 0f..duration.coerceAtLeast(1000L).toFloat()
+        }
+    }
+
+    val timeFmt = remember { DateTimeFormatter.ofPattern("h:mm a") }
+    val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -148,14 +221,24 @@ fun QuickAddReminderSheet(
 
             OutlinedTextField(
                 value = title,
-                onValueChange = { title = it },
+                onValueChange = { newTitle ->
+                    title = newTitle
+                    val lower = newTitle.lowercase()
+                    if (activeTab == QuickAddTab.REMINDER &&
+                        (lower.contains("birthday") || lower.contains("anniversary"))
+                    ) {
+                        reminderRecurrence = RecurrenceType.YEARLY
+                        remindDayBeforeMultiple = true
+                    }
+                },
                 label = { Text("Title") },
                 placeholder = {
                     Text(
                         when (activeTab) {
                             QuickAddTab.HABIT -> "e.g. Morning Hydration, 15m Reading"
                             QuickAddTab.TASK -> "e.g. Review weekly goals"
-                            QuickAddTab.REMINDER, QuickAddTab.ALARM -> "e.g. Take vitamins, Morning standup"
+                            QuickAddTab.REMINDER -> "e.g. Mom's Birthday, Doctor visit"
+                            QuickAddTab.ALARM -> "e.g. Wake up for breakfast"
                         }
                     )
                 },
@@ -192,10 +275,7 @@ fun QuickAddReminderSheet(
                             Text("Daily Goal: $habitTarget", style = MaterialTheme.typography.titleMedium)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(1, 2, 4, 8).forEach { count ->
-                                    GlassChip(
-                                        selected = habitTarget == count,
-                                        onClick = { habitTarget = count }
-                                    ) {
+                                    GlassChip(selected = habitTarget == count, onClick = { habitTarget = count }) {
                                         Text("$count", style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
@@ -247,7 +327,7 @@ fun QuickAddReminderSheet(
                     )
                 }
 
-                QuickAddTab.REMINDER, QuickAddTab.ALARM -> {
+                QuickAddTab.REMINDER -> {
                     OutlinedTextField(
                         value = notes,
                         onValueChange = { notes = it },
@@ -257,26 +337,13 @@ fun QuickAddReminderSheet(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Text(
-                        text = "When: $formattedTime",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        GlassChip(selected = false, onClick = { triggerAtMs = System.currentTimeMillis() + 60_000L }) {
-                            Text("+1 min", style = MaterialTheme.typography.labelLarge)
+                    Text("Date & Time", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassChip(selected = true, onClick = { showDatePicker = true }) {
+                            Text(reminderDate.format(dateFmt), style = MaterialTheme.typography.labelLarge, color = colors.accentText)
                         }
-                        GlassChip(selected = false, onClick = { triggerAtMs = System.currentTimeMillis() + 15 * 60_000L }) {
-                            Text("+15 min", style = MaterialTheme.typography.labelLarge)
-                        }
-                        GlassChip(selected = false, onClick = { triggerAtMs = System.currentTimeMillis() + 60 * 60_000L }) {
-                            Text("+1 hour", style = MaterialTheme.typography.labelLarge)
-                        }
-                        GlassChip(selected = true, onClick = { showTimePicker = true }) {
-                            Text("Pick Time", style = MaterialTheme.typography.labelLarge, color = colors.accentText)
+                        GlassChip(selected = true, onClick = { showReminderTimePicker = true }) {
+                            Text(reminderTime.format(timeFmt), style = MaterialTheme.typography.labelLarge, color = colors.accentText)
                         }
                     }
 
@@ -289,25 +356,209 @@ fun QuickAddReminderSheet(
                             RecurrenceType.NONE to "Once",
                             RecurrenceType.DAILY to "Daily",
                             RecurrenceType.WEEKLY to "Weekly",
+                            RecurrenceType.YEARLY to "Yearly",
                             RecurrenceType.CUSTOM_DAYS to "Custom"
                         ).forEach { (type, label) ->
-                            GlassChip(selected = recurrence == type, onClick = { recurrence = type }) {
+                            GlassChip(selected = reminderRecurrence == type, onClick = { reminderRecurrence = type }) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (recurrence == type) colors.accentText else colors.textPrimary
+                                    color = if (reminderRecurrence == type) colors.accentText else colors.textPrimary
                                 )
                             }
                         }
                     }
 
-                    if (recurrence == RecurrenceType.CUSTOM_DAYS) {
+                    if (reminderRecurrence == RecurrenceType.CUSTOM_DAYS) {
                         WeekdaySelectorRow(
-                            daysMask = daysMask,
-                            onToggle = { day -> daysMask = RecurrenceCalculator.toggleDay(daysMask, day) }
+                            daysMask = reminderDaysMask,
+                            onToggle = { day -> reminderDaysMask = RecurrenceCalculator.toggleDay(reminderDaysMask, day) }
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Day-before nudges",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Send multiple reminders the day before (9 AM, 1 PM, 6 PM, 9 PM)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = remindDayBeforeMultiple,
+                            onCheckedChange = { remindDayBeforeMultiple = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.onAccent,
+                                checkedTrackColor = colors.accent
+                            )
+                        )
+                    }
+                }
+
+                QuickAddTab.ALARM -> {
+                    // Multiple alarm times (e.g. 6:50, 6:55, 7:00)
+                    Text(
+                        text = "Alarm Times (${alarmTimes.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        alarmTimes.forEach { t ->
+                            GlassChip(
+                                selected = true,
+                                onClick = {
+                                    if (alarmTimes.size > 1) {
+                                        alarmTimes = alarmTimes - t
+                                    }
+                                }
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(t.format(timeFmt), style = MaterialTheme.typography.labelLarge, color = colors.accentText)
+                                    if (alarmTimes.size > 1) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(14.dp), tint = colors.accentText)
+                                    }
+                                }
+                            }
+                        }
+                        GlassChip(selected = false, onClick = { showAlarmTimePicker = true }) {
+                            Text("+ Add Time", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+
+                    // Repeat
+                    Text("Repeat", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            RecurrenceType.NONE to "Once",
+                            RecurrenceType.DAILY to "Daily",
+                            RecurrenceType.CUSTOM_DAYS to "Custom"
+                        ).forEach { (type, label) ->
+                            GlassChip(selected = alarmRecurrence == type, onClick = { alarmRecurrence = type }) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (alarmRecurrence == type) colors.accentText else colors.textPrimary
+                                )
+                            }
+                        }
+                    }
+                    if (alarmRecurrence == RecurrenceType.CUSTOM_DAYS) {
+                        WeekdaySelectorRow(
+                            daysMask = alarmDaysMask,
+                            onToggle = { day -> alarmDaysMask = RecurrenceCalculator.toggleDay(alarmDaysMask, day) }
+                        )
+                    }
+
+                    // Custom Tune + In-App Cropper
+                    Text("Alarm Tune", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = if (customTuneUri == null) " Choose Custom Tune" else " Change Tune",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                        if (customTuneUri != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (isPreviewing) {
+                                        runCatching { previewPlayer?.stop(); previewPlayer?.release() }
+                                        previewPlayer = null
+                                        isPreviewing = false
+                                    } else {
+                                        val p = MediaPlayer()
+                                        runCatching {
+                                            p.setAudioAttributes(
+                                                AudioAttributes.Builder()
+                                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                                    .build()
+                                            )
+                                            p.setDataSource(context, Uri.parse(customTuneUri))
+                                            p.setOnPreparedListener { mp ->
+                                                val startMs = tuneRange.start.toInt().coerceAtLeast(0)
+                                                if (startMs < mp.duration) mp.seekTo(startMs)
+                                                mp.start()
+                                            }
+                                            p.setOnCompletionListener {
+                                                isPreviewing = false
+                                            }
+                                            p.prepareAsync()
+                                            previewPlayer = p
+                                            isPreviewing = true
+                                        }.onFailure { runCatching { p.release() } }
+                                    }
+                                },
+                                shape = CircleShape
+                            ) {
+                                Icon(
+                                    imageVector = if (isPreviewing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                    contentDescription = "Preview"
+                                )
+                            }
+                        }
+                    }
+
+                    if (customTuneUri != null && tuneDurationMs > 1000L) {
+                        val startSec = (tuneRange.start / 1000f).toInt()
+                        val endSec = (tuneRange.endInclusive / 1000f).toInt()
+                        Text(
+                            text = "Crop Tune: ${formatSec(startSec)} → ${formatSec(endSec)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accentText
+                        )
+                        RangeSlider(
+                            value = tuneRange,
+                            onValueChange = { tuneRange = it },
+                            valueRange = 0f..tuneDurationMs.toFloat()
+                        )
+                    }
+
+                    // Custom Snooze Duration
+                    Text("Snooze Duration: ${snoozeMinutes}m", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(5, 10, 15, 20, 30).forEach { mins ->
+                            GlassChip(selected = snoozeMinutes == mins, onClick = { snoozeMinutes = mins }) {
+                                Text(
+                                    text = "${mins}m",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (snoozeMinutes == mins) colors.accentText else colors.textPrimary
+                                )
+                            }
+                        }
+                    }
+
+                    // Smart Snooze Challenge + Question Count
                     Text("Smart Snooze Challenge", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SnoozeChallengeType.entries.forEach { type ->
@@ -318,6 +569,21 @@ fun QuickAddReminderSheet(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (selected) colors.accentText else colors.textPrimary
                                 )
+                            }
+                        }
+                    }
+
+                    if (challengeType != SnoozeChallengeType.NONE) {
+                        Text("Questions to Snooze: $challengeCount", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            (1..5).forEach { count ->
+                                GlassChip(selected = challengeCount == count, onClick = { challengeCount = count }) {
+                                    Text(
+                                        text = "$count",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (challengeCount == count) colors.accentText else colors.textPrimary
+                                    )
+                                }
                             }
                         }
                     }
@@ -337,24 +603,52 @@ fun QuickAddReminderSheet(
                                 habitDaysMask
                             )
                             QuickAddTab.TASK -> onCreateTask(title, notes)
-                            QuickAddTab.REMINDER -> onCreateReminder(
-                                title,
-                                notes,
-                                triggerAtMs,
-                                false,
-                                recurrence,
-                                daysMask,
-                                challengeType
-                            )
-                            QuickAddTab.ALARM -> onCreateReminder(
-                                title,
-                                notes,
-                                triggerAtMs,
-                                true,
-                                recurrence,
-                                daysMask,
-                                challengeType
-                            )
+                            QuickAddTab.REMINDER -> {
+                                var zdt = ZonedDateTime.of(reminderDate, reminderTime, ZoneId.systemDefault())
+                                if (!zdt.isAfter(ZonedDateTime.now())) {
+                                    zdt = zdt.plusDays(1)
+                                }
+                                onCreateReminder(
+                                    title,
+                                    notes,
+                                    zdt.toInstant().toEpochMilli(),
+                                    false,
+                                    reminderRecurrence,
+                                    reminderDaysMask,
+                                    10,
+                                    SnoozeChallengeType.NONE,
+                                    1,
+                                    null,
+                                    0L,
+                                    0L,
+                                    remindDayBeforeMultiple
+                                )
+                            }
+                            QuickAddTab.ALARM -> {
+                                val today = LocalDate.now()
+                                val nowZdt = ZonedDateTime.now()
+                                alarmTimes.forEach { t ->
+                                    var zdt = ZonedDateTime.of(today, t, ZoneId.systemDefault())
+                                    if (!zdt.isAfter(nowZdt)) {
+                                        zdt = zdt.plusDays(1)
+                                    }
+                                    onCreateReminder(
+                                        title,
+                                        notes,
+                                        zdt.toInstant().toEpochMilli(),
+                                        true,
+                                        alarmRecurrence,
+                                        alarmDaysMask,
+                                        snoozeMinutes,
+                                        challengeType,
+                                        challengeCount,
+                                        customTuneUri,
+                                        tuneRange.start.toLong(),
+                                        tuneRange.endInclusive.toLong(),
+                                        false
+                                    )
+                                }
+                            }
                         }
                         onDismiss()
                     }
@@ -369,36 +663,69 @@ fun QuickAddReminderSheet(
                     .fillMaxWidth()
                     .height(52.dp)
             ) {
-                Text("Save ${activeTab.label}")
+                Text(
+                    if (activeTab == QuickAddTab.ALARM && alarmTimes.size > 1) {
+                        "Save ${alarmTimes.size} Alarms"
+                    } else {
+                        "Save ${activeTab.label}"
+                    }
+                )
             }
         }
     }
 
-    if (showTimePicker) {
-        val currentZdt = Instant.ofEpochMilli(triggerAtMs).atZone(ZoneId.systemDefault())
-        val pickerState = rememberTimePickerState(
-            initialHour = currentZdt.hour,
-            initialMinute = currentZdt.minute
+    if (showDatePicker) {
+        val dateState = rememberDatePickerState(
+            initialSelectedDateMillis = reminderDate.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
         )
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val today = LocalDate.now()
-                        val chosenTime = LocalTime.of(pickerState.hour, pickerState.minute)
-                        var zdt = ZonedDateTime.of(today, chosenTime, ZoneId.systemDefault())
-                        if (!zdt.isAfter(ZonedDateTime.now())) {
-                            zdt = zdt.plusDays(1)
+                        dateState.selectedDateMillis?.let { ms ->
+                            reminderDate = Instant.ofEpochMilli(ms).atZone(ZoneId.of("UTC")).toLocalDate()
                         }
-                        triggerAtMs = zdt.toInstant().toEpochMilli()
-                        showTimePicker = false
+                        showDatePicker = false
                     }
                 ) { Text("Set") }
             },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
+
+    if (showReminderTimePicker) {
+        val pickerState = rememberTimePickerState(initialHour = reminderTime.hour, initialMinute = reminderTime.minute)
+        AlertDialog(
+            onDismissRequest = { showReminderTimePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    reminderTime = LocalTime.of(pickerState.hour, pickerState.minute)
+                    showReminderTimePicker = false
+                }) { Text("Set") }
             },
+            dismissButton = { TextButton(onClick = { showReminderTimePicker = false }) { Text("Cancel") } },
+            text = { TimePicker(state = pickerState) }
+        )
+    }
+
+    if (showAlarmTimePicker) {
+        val last = alarmTimes.lastOrNull() ?: LocalTime.of(7, 0)
+        val pickerState = rememberTimePickerState(initialHour = last.hour, initialMinute = last.minute)
+        AlertDialog(
+            onDismissRequest = { showAlarmTimePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val picked = LocalTime.of(pickerState.hour, pickerState.minute)
+                    if (picked !in alarmTimes) {
+                        alarmTimes = (alarmTimes + picked).sorted()
+                    }
+                    showAlarmTimePicker = false
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { showAlarmTimePicker = false }) { Text("Cancel") } },
             text = { TimePicker(state = pickerState) }
         )
     }
@@ -432,4 +759,33 @@ private fun WeekdaySelectorRow(
             }
         }
     }
+}
+
+private fun copyTuneToAppStorage(context: android.content.Context, sourceUri: Uri): Uri? {
+    return runCatching {
+        val tunesDir = File(context.filesDir, "tunes").apply { mkdirs() }
+        val destFile = File(tunesDir, "tune_${System.currentTimeMillis()}.audio")
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            destFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        } ?: return null
+        Uri.fromFile(destFile)
+    }.getOrNull()
+}
+
+private fun readAudioDurationMs(context: android.content.Context, uri: Uri): Long {
+    val retriever = MediaMetadataRetriever()
+    return runCatching {
+        retriever.setDataSource(context, uri)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 30_000L
+    }.getOrDefault(30_000L).also {
+        runCatching { retriever.release() }
+    }
+}
+
+private fun formatSec(totalSec: Int): String {
+    val m = totalSec / 60
+    val s = totalSec % 60
+    return "%d:%02d".format(m, s)
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -60,6 +61,7 @@ import com.orbit.app.core.designsystem.components.ProgressRing
 import com.orbit.app.core.designsystem.components.TonalCircleButton
 import com.orbit.app.core.designsystem.theme.LocalOrbitColors
 import com.orbit.app.core.planner.HabitWithProgress
+import com.orbit.app.feature.brief.timeOfDayGreeting
 import com.orbit.app.feature.reminders.ReliabilityChecker
 import java.time.DayOfWeek
 import java.time.Instant
@@ -69,6 +71,7 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun TodayScreen(
+    userName: String,
     selectedDate: LocalDate,
     habits: List<HabitWithProgress>,
     tasks: List<TaskEntity>,
@@ -76,6 +79,7 @@ fun TodayScreen(
     inboxCount: Int,
     dailyBrief: DailyBriefSnapshot,
     onSelectDate: (LocalDate) -> Unit,
+    onOpenCalendar: () -> Unit,
     onIncrementHabit: (HabitEntity) -> Unit,
     onArchiveHabit: (Long) -> Unit,
     onToggleTask: (TaskEntity) -> Unit,
@@ -119,22 +123,11 @@ fun TodayScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Orbit",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(colors.accent)
-                    )
-                }
+                Text(
+                    text = "Orbit",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TonalCircleButton(onClick = onOpenAssistant) {
                         Icon(
@@ -177,6 +170,7 @@ fun TodayScreen(
 
         // Greeting + Weekday Date Strip
         item {
+            val (greeting, _) = remember { timeOfDayGreeting() }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
                     Text(
@@ -185,25 +179,26 @@ fun TodayScreen(
                         color = colors.textSecondary
                     )
                     Text(
-                        text = "Today's Orbit",
+                        text = "$greeting, $userName",
                         style = MaterialTheme.typography.headlineLarge,
                         color = colors.textPrimary
                     )
                 }
 
-                GlassCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+                GlassCard(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         weekDays.forEach { day ->
                             val isSelected = day == selectedDate
                             Column(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(if (isSelected) colors.accent else Color.Transparent)
                                     .clickable(role = Role.Tab) { onSelectDate(day) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
@@ -219,6 +214,14 @@ fun TodayScreen(
                                     color = if (isSelected) colors.onAccent else colors.textPrimary
                                 )
                             }
+                        }
+                        IconButton(onClick = onOpenCalendar) {
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = "Open monthly calendar",
+                                tint = colors.accentText,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -447,20 +450,30 @@ fun TodayScreen(
             }
         }
 
-        // Daily Brief Card
+        // Daily Brief Card (Now Brief preview)
         item {
+            val (briefGreeting, _) = remember { timeOfDayGreeting() }
+            val previewSummary = when {
+                dailyBrief.unreadNotifications > 0 && dailyBrief.upcomingReminders.isNotEmpty() ->
+                    "${dailyBrief.unreadNotifications} unread notifications and ${dailyBrief.upcomingReminders.size} upcoming reminders."
+                dailyBrief.unreadNotifications > 0 ->
+                    "${dailyBrief.unreadNotifications} unread notifications from ${dailyBrief.appGroupSummaries.size} apps."
+                dailyBrief.upcomingReminders.isNotEmpty() ->
+                    "Next up: ${dailyBrief.upcomingReminders.first().title}."
+                else -> "All caught up for the last ${dailyBrief.periodHours}h. Tap for insights."
+            }
             GlassCard(
                 onClick = onOpenDailyBrief,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Daily Brief",
+                            text = "Daily Brief • $briefGreeting",
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.textPrimary
                         )
@@ -478,7 +491,7 @@ fun TodayScreen(
                         }
                     }
                     Text(
-                        text = "${dailyBrief.totalNotifications} notifications • ${dailyBrief.importantNotifications.size} important • ${dailyBrief.upcomingReminders.size} upcoming",
+                        text = previewSummary,
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )
@@ -566,6 +579,7 @@ private fun ReminderItemCard(
         RecurrenceType.NONE -> "Once"
         RecurrenceType.DAILY -> "Daily"
         RecurrenceType.WEEKLY -> "Weekly"
+        RecurrenceType.YEARLY -> "Yearly"
         RecurrenceType.CUSTOM_DAYS -> "Custom"
     }
     val challengeSuffix = if (reminder.snoozeChallengeType != SnoozeChallengeType.NONE) {

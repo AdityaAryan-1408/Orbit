@@ -40,7 +40,11 @@ class AlarmReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 when (intent.action) {
-                    ACTION_TRIGGER -> handleTrigger(context, reminderId)
+                    ACTION_TRIGGER -> {
+                        val isNudge = intent.getBooleanExtra(EXTRA_IS_DAY_BEFORE_NUDGE, false)
+                        val nudgeIndex = intent.getIntExtra(EXTRA_NUDGE_INDEX, 0)
+                        handleTrigger(context, reminderId, isNudge, nudgeIndex)
+                    }
                     ACTION_SNOOZE -> {
                         val solved = intent.getBooleanExtra(EXTRA_CHALLENGE_SOLVED, false)
                         handleSnooze(context, reminderId, solved)
@@ -53,12 +57,39 @@ class AlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun handleTrigger(context: Context, reminderId: Long) {
+    private suspend fun handleTrigger(
+        context: Context,
+        reminderId: Long,
+        isDayBeforeNudge: Boolean,
+        nudgeIndex: Int
+    ) {
         val reminder = reminderDao.getById(reminderId) ?: return
         if (!reminder.isEnabled) return
 
         OrbitNotificationChannels.ensureChannels(context)
-        postNotification(context, reminder)
+
+        if (isDayBeforeNudge) {
+            postDayBeforeNudgeNotification(context, reminder, nudgeIndex)
+            return
+        }
+
+        if (reminder.isAlarm) {
+            // Start continuous-ringing foreground service with custom/cropped tune
+            val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {
+                action = AlarmRingingService.ACTION_START
+                putExtra(EXTRA_REMINDER_ID, reminder.id)
+                putExtra(AlarmRingActivity.EXTRA_TITLE, reminder.title)
+                putExtra(AlarmRingActivity.EXTRA_SNOOZE_MINUTES, reminder.snoozeMinutes)
+                putExtra(AlarmRingActivity.EXTRA_CHALLENGE_TYPE, reminder.snoozeChallengeType.name)
+                putExtra(AlarmRingActivity.EXTRA_CHALLENGE_COUNT, reminder.snoozeChallengeCount)
+                putExtra(AlarmRingingService.EXTRA_TUNE_URI, reminder.customTuneUri)
+                putExtra(AlarmRingingService.EXTRA_TUNE_START_MS, reminder.tuneStartMs)
+                putExtra(AlarmRingingService.EXTRA_TUNE_END_MS, reminder.tuneEndMs)
+            }
+            ContextCompat.startForegroundService(context, serviceIntent)
+        } else {
+            postNotification(context, reminder)
+        }
 
         val now = System.currentTimeMillis()
         val nextTrigger = RecurrenceCalculator.nextTriggerEpochMs(
@@ -215,11 +246,45 @@ class AlarmReceiver : BroadcastReceiver() {
         manager.notify(reminder.id.toInt(), builder.build())
     }
 
+    private fun postDayBeforeNudgeNotification(
+        context: Context,
+        reminder: ReminderEntity,
+        nudgeIndex: Int
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val openAppIntent = PendingIntent.getActivity(
+            context,
+            reminder.id.toInt(),
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, OrbitNotificationChannels.CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Tomorrow: ${reminder.title}")
+            .setContentText(reminder.notes.ifBlank { "Upcoming reminder scheduled for tomorrow" })
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent)
+            .build()
+
+        manager.notify((reminder.id * 100 + 20 + nudgeIndex).toInt(), notification)
+    }
+
     companion object {
         const val ACTION_TRIGGER = "com.orbit.app.action.TRIGGER_REMINDER"
         const val ACTION_SNOOZE = "com.orbit.app.action.SNOOZE_REMINDER"
         const val ACTION_DISMISS = "com.orbit.app.action.DISMISS_REMINDER"
         const val EXTRA_REMINDER_ID = "extra_reminder_id"
         const val EXTRA_CHALLENGE_SOLVED = "extra_challenge_solved"
+        const val EXTRA_IS_DAY_BEFORE_NUDGE = "extra_is_day_before_nudge"
+        const val EXTRA_NUDGE_INDEX = "extra_nudge_index"
     }
 }

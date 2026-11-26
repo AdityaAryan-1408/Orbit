@@ -61,4 +61,20 @@ class RecurrenceCalculatorTest {
         )
         assertEquals(expectedFriday, result)
     }
+
+    @Test
+    fun yearlyRecurrenceSchedulesNextYear() {
+        val trigger = ZonedDateTime.of(2026, 11, 29, 9, 0, 0, 0, utc).toInstant().toEpochMilli()
+        val now = ZonedDateTime.of(2026, 11, 29, 9, 5, 0, 0, utc).toInstant().toEpochMilli()
+        val expectedNextYear = ZonedDateTime.of(2027, 11, 29, 9, 0, 0, 0, utc).toInstant().toEpochMilli()
+
+        val result = RecurrenceCalculator.nextTriggerEpochMs(
+            currentTriggerMs = trigger,
+            recurrence = RecurrenceType.YEARLY,
+            daysMask = 0,
+            nowMs = now,
+            zoneId = utc
+        )
+        assertEquals(expectedNextYear, result)
+    }
 }

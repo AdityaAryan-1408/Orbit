@@ -48,7 +48,10 @@ class NotificationRepository @Inject constructor(
 
     suspend fun saveCaptured(entity: CapturedNotificationEntity) {
         val rule = notificationDao.getRule(entity.packageName)
-        val markedImportant = entity.isImportant || (rule?.isPrioritized == true)
+        val markedImportant = when {
+            rule != null -> rule.isPrioritized
+            else -> entity.isImportant
+        }
         notificationDao.insert(entity.copy(isImportant = markedImportant))
 
         if (rule == null) {
@@ -57,7 +60,7 @@ class NotificationRepository @Inject constructor(
                     packageName = entity.packageName,
                     appName = entity.appName,
                     isExcluded = false,
-                    isPrioritized = false
+                    isPrioritized = entity.isImportant
                 )
             )
         }
@@ -81,7 +84,6 @@ class NotificationRepository @Inject constructor(
     }
 
     suspend fun setAppPrioritized(packageName: String, appName: String, prioritized: Boolean) {
-        val existing = notificationDao.getRule(packageName)
         notificationDao.upsertRule(
             AppNotificationRuleEntity(
                 packageName = packageName,
@@ -91,6 +93,13 @@ class NotificationRepository @Inject constructor(
                 updatedAtEpochMs = System.currentTimeMillis()
             )
         )
+        notificationDao.setImportantByPackage(packageName, prioritized)
+        widgetUpdater.requestUpdate()
+    }
+
+    suspend fun markGroupAsRead(packageName: String) {
+        notificationDao.markGroupAsRead(packageName)
+        widgetUpdater.requestUpdate()
     }
 
     suspend fun archiveNotification(id: Long) {
