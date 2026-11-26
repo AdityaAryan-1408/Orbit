@@ -47,6 +47,7 @@ class PreferencesRepository @Inject constructor(
         val BRIEF_NEWS_TOPICS = stringSetPreferencesKey("brief_news_topics")
         val BRIEF_NEWS_REGIONS = stringSetPreferencesKey("brief_news_regions")
         val CUSTOM_FOCUS_TAGS = stringSetPreferencesKey("custom_focus_tags")
+        val DISTRACTING_PACKAGES = stringSetPreferencesKey("distracting_packages")
     }
 
     val appearanceSettings: Flow<AppearanceSettings> = context.orbitDataStore.data
@@ -80,7 +81,8 @@ class PreferencesRepository @Inject constructor(
                 briefNewsTopics = prefs[Keys.BRIEF_NEWS_TOPICS] ?: setOf("TOP", "TECHNOLOGY"),
                 briefNewsRegions = prefs[Keys.BRIEF_NEWS_REGIONS] ?: setOf("IN"),
                 customFocusTags = prefs[Keys.CUSTOM_FOCUS_TAGS]
-                    ?: setOf("Deep Work", "Writing", "Study", "Reading")
+                    ?: setOf("Deep Work", "Writing", "Study", "Reading"),
+                distractingPackages = prefs[Keys.DISTRACTING_PACKAGES] ?: emptySet()
             )
         }
 
@@ -185,6 +187,27 @@ class PreferencesRepository @Inject constructor(
         context.orbitDataStore.edit { prefs ->
             val current = prefs[Keys.CUSTOM_FOCUS_TAGS] ?: setOf("Deep Work", "Writing", "Study", "Reading")
             prefs[Keys.CUSTOM_FOCUS_TAGS] = current + trimmed
+        }
+    }
+
+    suspend fun removeCustomFocusTag(tag: String) {
+        context.orbitDataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_FOCUS_TAGS] ?: setOf("Deep Work", "Writing", "Study", "Reading")
+            val updated = current - tag
+            if (updated.isNotEmpty()) {
+                prefs[Keys.CUSTOM_FOCUS_TAGS] = updated
+            }
+        }
+    }
+
+    suspend fun toggleDistractingPackage(packageName: String) {
+        context.orbitDataStore.edit { prefs ->
+            val current = prefs[Keys.DISTRACTING_PACKAGES] ?: emptySet()
+            prefs[Keys.DISTRACTING_PACKAGES] = if (packageName in current) {
+                current - packageName
+            } else {
+                current + packageName
+            }
         }
     }
 }

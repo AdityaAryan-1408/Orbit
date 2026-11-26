@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -93,6 +95,62 @@ class FocusRepository @Inject constructor(
         )
     }
 
+    fun postDistractionDetectedNotification(appName: String) {
+        postFocusNotification(
+            id = DISTRACTION_NOTIFICATION_ID,
+            title = "Distraction detected",
+            text = "You opened $appName during your Focus session — come back to Orbit!"
+        )
+    }
+
+    fun getInstalledLauncherApps(): List<Pair<String, String>> {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolved = pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
+        return resolved
+            .map { info ->
+                val pkg = info.activityInfo.packageName
+                val label = info.loadLabel(pm).toString()
+                pkg to label
+            }
+            .filter { (pkg, _) -> !pkg.startsWith("com.orbit.app") }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+    }
+
+    /**
+     * Checks UsageEvents since [sinceEpochMs] for any distracting package moving to foreground.
+     * Uses Usage Access only (never Accessibility Service).
+     */
+    fun findRecentDistractingApp(
+        sinceEpochMs: Long,
+        distractingPackages: Set<String>
+    ): String? {
+        if (distractingPackages.isEmpty() || !hasUsageAccessPermission()) return null
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+        val now = System.currentTimeMillis()
+        val events = runCatching { usm.queryEvents(sinceEpochMs, now) }.getOrNull() ?: return null
+        val event = UsageEvents.Event()
+        var lastDistractingPkg: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED &&
+                event.packageName in distractingPackages
+            ) {
+                lastDistractingPkg = event.packageName
+            }
+        }
+        return lastDistractingPkg?.let { pkg ->
+            runCatching {
+                val appInfo = context.packageManager.getApplicationInfo(
+                    pkg,
+                    PackageManager.ApplicationInfoFlags.of(0)
+                )
+                context.packageManager.getApplicationLabel(appInfo).toString()
+            }.getOrDefault(pkg)
+        }
+    }
+
     fun cancelAwayWarningNotification() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(AWAY_NOTIFICATION_ID)
@@ -143,5 +201,6 @@ class FocusRepository @Inject constructor(
     private companion object {
         const val AWAY_NOTIFICATION_ID = 7101
         const val COMPLETE_NOTIFICATION_ID = 7102
+        const val DISTRACTION_NOTIFICATION_ID = 7103
     }
 }

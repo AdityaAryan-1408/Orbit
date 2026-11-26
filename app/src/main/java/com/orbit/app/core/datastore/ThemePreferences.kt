@@ -60,7 +60,8 @@ data class AppearanceSettings(
     val briefNewsCount: Int = 5,
     val briefNewsTopics: Set<String> = setOf("TOP", "TECHNOLOGY"),
     val briefNewsRegions: Set<String> = setOf("IN"),
-    val customFocusTags: Set<String> = setOf("Deep Work", "Writing", "Study", "Reading")
+    val customFocusTags: Set<String> = setOf("Deep Work", "Writing", "Study", "Reading"),
+    val distractingPackages: Set<String> = emptySet()
 ) {
     val effectiveSeedArgb: Long
         get() = customAccentArgb ?: OrbitAccents.byId(accentId).seedColorArgb

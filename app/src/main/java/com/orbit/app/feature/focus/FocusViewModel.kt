@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -31,7 +32,8 @@ data class FocusUiState(
     val isMuted: Boolean = false,
     val activeSession: FocusSessionEntity? = null,
     val showAbandonConfirm: Boolean = false,
-    val awayAbandonBanner: Boolean = false
+    val awayAbandonBanner: Boolean = false,
+    val lastDistractionApp: String? = null
 ) {
     val isSessionActive: Boolean
         get() = activeSession != null && (isRunning || isPaused)
@@ -52,6 +54,14 @@ class FocusViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = listOf("Deep Work", "Reading", "Study", "Writing")
+        )
+
+    val distractingPackages: StateFlow<Set<String>> = preferencesRepository.appearanceSettings
+        .map { it.distractingPackages }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptySet()
         )
 
     val history: StateFlow<List<FocusSessionEntity>> = focusRepository.history.stateIn(
@@ -145,6 +155,25 @@ class FocusViewModel @Inject constructor(
             }
         }
     }
+
+    fun removeCustomTag(tag: String) {
+        viewModelScope.launch {
+            preferencesRepository.removeCustomFocusTag(tag)
+            if (_uiState.value.selectedLabel == tag) {
+                val fallback = tags.value.firstOrNull { it != tag } ?: "Deep Work"
+                _uiState.update { it.copy(selectedLabel = fallback) }
+            }
+        }
+    }
+
+    fun toggleDistractingPackage(packageName: String) {
+        viewModelScope.launch {
+            preferencesRepository.toggleDistractingPackage(packageName)
+        }
+    }
+
+    fun loadInstalledApps(): List<Pair<String, String>> =
+        focusRepository.getInstalledLauncherApps()
 
     fun setCustomDurationMinutes(minutes: Int) {
         val clampedSec = (minutes.coerceIn(1, 180)) * 60
@@ -277,13 +306,27 @@ class FocusViewModel @Inject constructor(
     fun onAppBackgrounded() {
         val state = _uiState.value
         if (!state.isRunning) return
-        leftAppAtEpochMs = System.currentTimeMillis()
+        val leftAt = System.currentTimeMillis()
+        leftAppAtEpochMs = leftAt
         focusRepository.postAwayWarningNotification(state.selectedLabel)
 
         awayGraceJob?.cancel()
         awayGraceJob = viewModelScope.launch {
-            delay(AWAY_GRACE_MS)
-            abandonDueToAway()
+            // Poll every 5s while away to catch distracting apps AND enforce the 5-min grace limit
+            while (true) {
+                delay(5_000L)
+                val now = System.currentTimeMillis()
+                if (now - leftAt >= AWAY_GRACE_MS) {
+                    abandonDueToAway()
+                    break
+                }
+                val distracting = preferencesRepository.appearanceSettings.first().distractingPackages
+                val appName = focusRepository.findRecentDistractingApp(leftAt, distracting)
+                if (appName != null && _uiState.value.lastDistractionApp != appName) {
+                    _uiState.update { it.copy(lastDistractionApp = appName) }
+                    focusRepository.postDistractionDetectedNotification(appName)
+                }
+            }
         }
     }
 
@@ -297,6 +340,14 @@ class FocusViewModel @Inject constructor(
         val awayDuration = System.currentTimeMillis() - leftAt
         if (_uiState.value.isRunning && awayDuration >= AWAY_GRACE_MS) {
             viewModelScope.launch { abandonDueToAway() }
+        } else if (_uiState.value.isRunning) {
+            viewModelScope.launch {
+                val distracting = preferencesRepository.appearanceSettings.first().distractingPackages
+                val appName = focusRepository.findRecentDistractingApp(leftAt, distracting)
+                if (appName != null) {
+                    _uiState.update { it.copy(lastDistractionApp = appName) }
+                }
+            }
         }
     }
 

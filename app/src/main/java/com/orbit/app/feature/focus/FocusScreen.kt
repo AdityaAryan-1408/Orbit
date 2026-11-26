@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,16 +25,24 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orbit.app.core.database.FocusSessionEntity
 import com.orbit.app.core.database.FocusSessionStatus
+import com.orbit.app.core.designsystem.components.AppIconImage
 import com.orbit.app.core.designsystem.components.DialTimer
 import com.orbit.app.core.designsystem.components.GlassCard
 import com.orbit.app.core.designsystem.components.GlassChip
@@ -67,6 +77,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FocusScreen(
     viewModel: FocusViewModel,
@@ -76,6 +87,7 @@ fun FocusScreen(
     val colors = LocalOrbitColors.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tags by viewModel.tags.collectAsStateWithLifecycle()
+    val distractingPackages by viewModel.distractingPackages.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val sessionsByDate by viewModel.sessionsByDate.collectAsStateWithLifecycle()
 
@@ -83,6 +95,7 @@ fun FocusScreen(
     var showCustomTimeDialog by remember { mutableStateOf(false) }
     var showAddTagDialog by remember { mutableStateOf(false) }
     var showCalendarModal by remember { mutableStateOf(false) }
+    var showDistractionSheet by remember { mutableStateOf(false) }
     var inspectedDate by remember { mutableStateOf<LocalDate?>(null) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -126,17 +139,42 @@ fun FocusScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     color = colors.textPrimary
                 )
-                if (!hasUsageAccess) {
-                    GlassChip(
-                        selected = false,
-                        onClick = { context.startActivity(viewModel.usageAccessIntent()) }
+                GlassChip(
+                    selected = false,
+                    onClick = { showDistractionSheet = true }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = null,
+                            tint = if (hasUsageAccess) colors.secondaryMint else colors.accentText,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Text(
-                            text = "Distraction check",
+                            text = if (hasUsageAccess) {
+                                "Distractions (${distractingPackages.size})"
+                            } else {
+                                "Distraction check"
+                            },
                             style = MaterialTheme.typography.labelMedium,
-                            color = colors.accentText
+                            color = if (hasUsageAccess) colors.secondaryMint else colors.accentText
                         )
                     }
+                }
+            }
+        }
+
+        if (uiState.lastDistractionApp != null) {
+            item {
+                GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        text = "Distraction alert: ${uiState.lastDistractionApp} was opened during your Focus session.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.accentText
+                    )
                 }
             }
         }
@@ -166,11 +204,26 @@ fun FocusScreen(
                         selected = selected,
                         onClick = { viewModel.selectLabel(label) }
                     ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) colors.accentText else colors.textPrimary
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) colors.accentText else colors.textPrimary
+                            )
+                            if (!uiState.isSessionActive && tags.size > 1) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Delete tag $label",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clickable { viewModel.removeCustomTag(label) }
+                                )
+                            }
+                        }
                     }
                 }
                 if (!uiState.isSessionActive) {
@@ -500,9 +553,90 @@ fun FocusScreen(
         CalendarMonthSheet(
             selectedDate = inspectedDate ?: LocalDate.now(),
             activeDates = sessionsByDate.keys,
+            dismissOnSelect = false,
             onSelectDate = { date -> inspectedDate = date },
             onDismiss = { showCalendarModal = false }
         )
+    }
+
+    if (showDistractionSheet) {
+        val installedApps = remember { viewModel.loadInstalledApps() }
+        ModalBottomSheet(
+            onDismissRequest = { showDistractionSheet = false },
+            containerColor = colors.surfaceElevated,
+            contentColor = colors.textPrimary
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Distraction Check",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary
+                )
+                if (!hasUsageAccess) {
+                    Text(
+                        text = "Grant Usage Access so Orbit can warn you if you open distracting apps during a Focus session.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                    Button(
+                        onClick = { context.startActivity(viewModel.usageAccessIntent()) },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open Usage Access Settings")
+                    }
+                } else {
+                    Text(
+                        text = "Select apps to watch during Focus sessions:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                    LazyColumn(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(installedApps, key = { it.first }) { (pkg, appName) ->
+                            val watched = pkg in distractingPackages
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.surfaceSubtle)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppIconImage(packageName = pkg, appName = appName, size = 34.dp)
+                                Text(
+                                    text = appName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = watched,
+                                    onCheckedChange = { viewModel.toggleDistractingPackage(pkg) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = colors.onAccent,
+                                        checkedTrackColor = colors.accent
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     val targetDate = inspectedDate
@@ -590,7 +724,14 @@ private fun FocusHistoryRow(
             .format(DateTimeFormatter.ofPattern("EEE, h:mm a"))
     }
     val mins = (session.elapsedSeconds / 60).coerceAtLeast(1)
-    val isCompleted = session.status == FocusSessionStatus.COMPLETED
+    val statusLabel = when (session.status) {
+        FocusSessionStatus.RUNNING -> "Active"
+        FocusSessionStatus.PAUSED -> "Paused"
+        FocusSessionStatus.COMPLETED -> "Completed"
+        FocusSessionStatus.ABANDONED -> "Ended early"
+    }
+    val isPositive = session.status == FocusSessionStatus.COMPLETED ||
+        session.status == FocusSessionStatus.RUNNING
 
     GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         Row(
@@ -613,13 +754,13 @@ private fun FocusHistoryRow(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isCompleted) colors.secondaryMintContainer else colors.accentContainer)
+                    .background(if (isPositive) colors.secondaryMintContainer else colors.accentContainer)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = if (isCompleted) "Completed" else "Ended early",
+                    text = statusLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isCompleted) colors.secondaryMint else colors.accentText
+                    color = if (isPositive) colors.secondaryMint else colors.accentText
                 )
             }
             IconButton(onClick = onDelete) {

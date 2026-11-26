@@ -43,6 +43,7 @@ import java.time.format.DateTimeFormatter
 fun CalendarMonthSheet(
     selectedDate: LocalDate,
     activeDates: Set<LocalDate>,
+    dismissOnSelect: Boolean = true,
     onSelectDate: (LocalDate) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -80,13 +81,17 @@ fun CalendarMonthSheet(
                 }
             }
 
-            // Weekday headers (Mon - Sun)
-            Row(modifier = Modifier.fillMaxWidth()) {
-                listOf("M", "T", "W", "T", "F", "S", "S").forEach { label ->
+            // Weekday headers (smaller & muted so day numbers stand out clearly)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp)
+            ) {
+                listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN").forEach { label ->
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary.copy(alpha = 0.72f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f)
                     )
@@ -126,15 +131,17 @@ fun CalendarMonthSheet(
                                         )
                                         .clickable {
                                             onSelectDate(date)
-                                            onDismiss()
+                                            if (dismissOnSelect) {
+                                                onDismiss()
+                                            }
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
                                             text = dayNum.toString(),
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold
                                             ),
                                             color = when {
                                                 isSelected -> colors.onAccent
