@@ -46,6 +46,7 @@ class PreferencesRepository @Inject constructor(
         val BRIEF_NEWS_COUNT = intPreferencesKey("brief_news_count")
         val BRIEF_NEWS_TOPICS = stringSetPreferencesKey("brief_news_topics")
         val BRIEF_NEWS_REGIONS = stringSetPreferencesKey("brief_news_regions")
+        val CUSTOM_FOCUS_TAGS = stringSetPreferencesKey("custom_focus_tags")
     }
 
     val appearanceSettings: Flow<AppearanceSettings> = context.orbitDataStore.data
@@ -77,7 +78,9 @@ class PreferencesRepository @Inject constructor(
                 briefNewsEnabled = prefs[Keys.BRIEF_NEWS_ENABLED] ?: true,
                 briefNewsCount = prefs[Keys.BRIEF_NEWS_COUNT] ?: 5,
                 briefNewsTopics = prefs[Keys.BRIEF_NEWS_TOPICS] ?: setOf("TOP", "TECHNOLOGY"),
-                briefNewsRegions = prefs[Keys.BRIEF_NEWS_REGIONS] ?: setOf("IN")
+                briefNewsRegions = prefs[Keys.BRIEF_NEWS_REGIONS] ?: setOf("IN"),
+                customFocusTags = prefs[Keys.CUSTOM_FOCUS_TAGS]
+                    ?: setOf("Deep Work", "Writing", "Study", "Reading")
             )
         }
 
@@ -173,6 +176,15 @@ class PreferencesRepository @Inject constructor(
     suspend fun setBriefNewsRegions(regions: Set<String>) {
         context.orbitDataStore.edit {
             it[Keys.BRIEF_NEWS_REGIONS] = if (regions.isEmpty()) setOf("IN") else regions
+        }
+    }
+
+    suspend fun addCustomFocusTag(tag: String) {
+        val trimmed = tag.trim()
+        if (trimmed.isEmpty()) return
+        context.orbitDataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_FOCUS_TAGS] ?: setOf("Deep Work", "Writing", "Study", "Reading")
+            prefs[Keys.CUSTOM_FOCUS_TAGS] = current + trimmed
         }
     }
 }

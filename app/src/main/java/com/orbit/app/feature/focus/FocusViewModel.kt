@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.orbit.app.core.database.FocusSessionEntity
 import com.orbit.app.core.database.FocusSessionStatus
+import com.orbit.app.core.datastore.PreferencesRepository
 import com.orbit.app.core.focus.FocusRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -12,9 +13,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 data class FocusUiState(
@@ -25,7 +30,8 @@ data class FocusUiState(
     val isPaused: Boolean = false,
     val isMuted: Boolean = false,
     val activeSession: FocusSessionEntity? = null,
-    val showAbandonConfirm: Boolean = false
+    val showAbandonConfirm: Boolean = false,
+    val awayAbandonBanner: Boolean = false
 ) {
     val isSessionActive: Boolean
         get() = activeSession != null && (isRunning || isPaused)
@@ -33,11 +39,20 @@ data class FocusUiState(
 
 @HiltViewModel
 class FocusViewModel @Inject constructor(
-    private val focusRepository: FocusRepository
+    private val focusRepository: FocusRepository,
+    private val preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FocusUiState())
     val uiState: StateFlow<FocusUiState> = _uiState.asStateFlow()
+
+    val tags: StateFlow<List<String>> = preferencesRepository.appearanceSettings
+        .map { it.customFocusTags.toList().sorted() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = listOf("Deep Work", "Reading", "Study", "Writing")
+        )
 
     val history: StateFlow<List<FocusSessionEntity>> = focusRepository.history.stateIn(
         scope = viewModelScope,
@@ -45,7 +60,22 @@ class FocusViewModel @Inject constructor(
         initialValue = emptyList()
     )
 
+    val sessionsByDate: StateFlow<Map<LocalDate, List<FocusSessionEntity>>> = history
+        .map { list ->
+            val zone = ZoneId.systemDefault()
+            list.groupBy { session ->
+                Instant.ofEpochMilli(session.startedAtEpochMs).atZone(zone).toLocalDate()
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap()
+        )
+
     private var tickerJob: Job? = null
+    private var awayGraceJob: Job? = null
+    private var leftAppAtEpochMs: Long? = null
 
     init {
         restoreActiveSession()
@@ -105,12 +135,31 @@ class FocusViewModel @Inject constructor(
         _uiState.update { it.copy(selectedLabel = label) }
     }
 
+    fun addCustomTag(tag: String) {
+        val trimmed = tag.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            preferencesRepository.addCustomFocusTag(trimmed)
+            if (!_uiState.value.isSessionActive) {
+                _uiState.update { it.copy(selectedLabel = trimmed) }
+            }
+        }
+    }
+
+    fun setCustomDurationMinutes(minutes: Int) {
+        val clampedSec = (minutes.coerceIn(1, 180)) * 60
+        if (_uiState.value.isSessionActive) return
+        _uiState.update {
+            it.copy(plannedSeconds = clampedSec, remainingSeconds = clampedSec, awayAbandonBanner = false)
+        }
+    }
+
     fun adjustMinutes(deltaMinutes: Int) {
         val state = _uiState.value
         val deltaSeconds = deltaMinutes * 60
-        val newPlanned = (state.plannedSeconds + deltaSeconds).coerceIn(5 * 60, 120 * 60)
+        val newPlanned = (state.plannedSeconds + deltaSeconds).coerceIn(60, 180 * 60)
         val newRemaining = if (state.isSessionActive) {
-            (state.remainingSeconds + deltaSeconds).coerceIn(60, 120 * 60)
+            (state.remainingSeconds + deltaSeconds).coerceIn(60, 180 * 60)
         } else {
             newPlanned
         }
@@ -127,6 +176,7 @@ class FocusViewModel @Inject constructor(
 
     fun togglePlayPause() {
         val state = _uiState.value
+        _uiState.update { it.copy(awayAbandonBanner = false) }
         if (state.isRunning) {
             pauseSession()
         } else if (state.isPaused && state.activeSession != null) {
@@ -192,6 +242,10 @@ class FocusViewModel @Inject constructor(
     }
 
     private suspend fun completeSession() {
+        awayGraceJob?.cancel()
+        leftAppAtEpochMs = null
+        focusRepository.cancelAwayWarningNotification()
+
         val state = _uiState.value
         val active = state.activeSession
         if (active != null) {
@@ -203,12 +257,69 @@ class FocusViewModel @Inject constructor(
                 )
             )
         }
+        if (!state.isMuted) {
+            focusRepository.playCompletionChime()
+        }
+        focusRepository.postSessionCompletedNotification(
+            label = state.selectedLabel,
+            minutes = (state.plannedSeconds / 60).coerceAtLeast(1)
+        )
         _uiState.update {
             it.copy(
                 isRunning = false,
                 isPaused = false,
                 remainingSeconds = it.plannedSeconds,
                 activeSession = null
+            )
+        }
+    }
+
+    fun onAppBackgrounded() {
+        val state = _uiState.value
+        if (!state.isRunning) return
+        leftAppAtEpochMs = System.currentTimeMillis()
+        focusRepository.postAwayWarningNotification(state.selectedLabel)
+
+        awayGraceJob?.cancel()
+        awayGraceJob = viewModelScope.launch {
+            delay(AWAY_GRACE_MS)
+            abandonDueToAway()
+        }
+    }
+
+    fun onAppForegrounded() {
+        awayGraceJob?.cancel()
+        awayGraceJob = null
+        focusRepository.cancelAwayWarningNotification()
+
+        val leftAt = leftAppAtEpochMs ?: return
+        leftAppAtEpochMs = null
+        val awayDuration = System.currentTimeMillis() - leftAt
+        if (_uiState.value.isRunning && awayDuration >= AWAY_GRACE_MS) {
+            viewModelScope.launch { abandonDueToAway() }
+        }
+    }
+
+    private suspend fun abandonDueToAway() {
+        tickerJob?.cancel()
+        val state = _uiState.value
+        val active = state.activeSession ?: return
+        val elapsed = (state.plannedSeconds - state.remainingSeconds).coerceAtLeast(0)
+        focusRepository.updateSession(
+            active.copy(
+                elapsedSeconds = elapsed,
+                status = FocusSessionStatus.ABANDONED,
+                endedAtEpochMs = System.currentTimeMillis()
+            )
+        )
+        focusRepository.postSessionEndedAwayNotification(state.selectedLabel)
+        _uiState.update {
+            it.copy(
+                isRunning = false,
+                isPaused = false,
+                remainingSeconds = it.plannedSeconds,
+                activeSession = null,
+                awayAbandonBanner = true
             )
         }
     }
@@ -225,6 +336,8 @@ class FocusViewModel @Inject constructor(
 
     fun confirmAbandon() {
         tickerJob?.cancel()
+        awayGraceJob?.cancel()
+        leftAppAtEpochMs = null
         val state = _uiState.value
         val active = state.activeSession
         val elapsed = (state.plannedSeconds - state.remainingSeconds).coerceAtLeast(0)
@@ -264,6 +377,11 @@ class FocusViewModel @Inject constructor(
 
     override fun onCleared() {
         tickerJob?.cancel()
+        awayGraceJob?.cancel()
         super.onCleared()
+    }
+
+    private companion object {
+        const val AWAY_GRACE_MS = 5 * 60_000L
     }
 }
