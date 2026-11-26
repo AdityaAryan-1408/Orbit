@@ -83,6 +83,8 @@ fun OrbitRootScaffold(
     val activeDates by todayViewModel.activeDates.collectAsStateWithLifecycle()
     val inboxCount by todayViewModel.inboxCount.collectAsStateWithLifecycle()
     val dailyBrief by todayViewModel.dailyBrief.collectAsStateWithLifecycle()
+    val weatherState by todayViewModel.weatherState.collectAsStateWithLifecycle()
+    val newsState by todayViewModel.newsState.collectAsStateWithLifecycle()
     val aiLoading by todayViewModel.aiLoading.collectAsStateWithLifecycle()
     val aiResponse by todayViewModel.aiResponse.collectAsStateWithLifecycle()
     val backupMessage by settingsViewModel.backupMessage.collectAsStateWithLifecycle()
@@ -249,8 +251,17 @@ fun OrbitRootScaffold(
     if (showDailyBrief) {
         DailyBriefSheet(
             snapshot = dailyBrief,
+            settings = settings,
+            weatherState = weatherState,
+            newsState = newsState,
             aiLoading = aiLoading,
             aiResponse = aiResponse,
+            onRefreshFeeds = todayViewModel::refreshBriefFeeds,
+            onWeatherEnabledChange = todayViewModel::setBriefWeatherEnabled,
+            onNewsEnabledChange = todayViewModel::setBriefNewsEnabled,
+            onNewsCountChange = todayViewModel::setBriefNewsCount,
+            onToggleNewsTopic = todayViewModel::toggleBriefNewsTopic,
+            onToggleNewsRegion = todayViewModel::toggleBriefNewsRegion,
             onGenerateAiBrief = { todayViewModel.askOrbit("Summarize my daily brief and priorities concisely.") },
             onPeriodChange = todayViewModel::setBriefPeriodHours,
             onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },

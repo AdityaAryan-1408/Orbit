@@ -113,43 +113,43 @@ fun buildOrbitColors(seed: Color, isDark: Boolean): OrbitColors {
     val textSecondary = if (isDark) Color(0xFFA1A6B3) else Color(0xFF6B6661)
 
     val glassTint = if (isDark) {
-        Color(0xFF15171E).copy(alpha = 0.72f)
+        Color(0xFF15171E).copy(alpha = 0.56f)
     } else {
-        Color(0xFFFFFFFF).copy(alpha = 0.66f)
+        Color(0xFFFFFFFF).copy(alpha = 0.52f)
     }
 
     val glassBarTint = if (isDark) {
-        Color(0xFF15171E).copy(alpha = 0.78f)
+        Color(0xFF15171E).copy(alpha = 0.68f)
     } else {
-        Color(0xFFFFFBF7).copy(alpha = 0.78f)
+        Color(0xFFFFFBF7).copy(alpha = 0.68f)
     }
 
     val glassSolidSurface = if (isDark) Color(0xFF181A22) else Color(0xFFFFFFFF)
 
     val glassStroke = if (isDark) {
-        Color.White.copy(alpha = 0.09f)
+        Color.White.copy(alpha = 0.14f)
     } else {
-        Color(0xFF1C1917).copy(alpha = 0.07f)
+        Color(0xFF1C1917).copy(alpha = 0.08f)
     }
 
     val glassTopHighlight = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
+        Color.White.copy(alpha = 0.22f)
     } else {
-        Color.White.copy(alpha = 0.85f)
+        Color.White.copy(alpha = 0.92f)
     }
 
-    val glowShadow = accent.copy(alpha = if (isDark) 0.16f else 0.14f)
+    val glowShadow = accent.copy(alpha = if (isDark) 0.20f else 0.16f)
 
     // Counterweight dark pill dock (Section 4.1 #6)
     val solidDock = if (isDark) Color(0xFF232632) else Color(0xFF1C1917)
     val onSolidDock = Color(0xFFF5F5F7)
 
     // Ambient backdrop fields derived from seed + complementary cool field
-    val backdropFieldPrimary = accent.copy(alpha = if (isDark) 0.12f else 0.18f)
+    val backdropFieldPrimary = accent.copy(alpha = if (isDark) 0.20f else 0.26f)
     val backdropFieldSecondary = Color(
-        hslToColor(floatArrayOf((hue + 28f) % 360f, sat * 0.7f, if (isDark) 0.55f else 0.78f))
-    ).copy(alpha = if (isDark) 0.08f else 0.14f)
-    val backdropFieldCool = secondaryMint.copy(alpha = if (isDark) 0.09f else 0.12f)
+        hslToColor(floatArrayOf((hue + 28f) % 360f, sat * 0.75f, if (isDark) 0.55f else 0.76f))
+    ).copy(alpha = if (isDark) 0.14f else 0.20f)
+    val backdropFieldCool = secondaryMint.copy(alpha = if (isDark) 0.15f else 0.18f)
 
     return OrbitColors(
         isDark = isDark,

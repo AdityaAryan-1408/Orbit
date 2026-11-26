@@ -54,7 +54,12 @@ data class AppearanceSettings(
     val briefPeriodHours: Int = 12,
     val aiCloudEnabled: Boolean = false,
     val hasGroqApiKey: Boolean = false,
-    val userName: String = "Aditya"
+    val userName: String = "Aditya",
+    val briefWeatherEnabled: Boolean = true,
+    val briefNewsEnabled: Boolean = true,
+    val briefNewsCount: Int = 5,
+    val briefNewsTopics: Set<String> = setOf("TOP", "TECHNOLOGY"),
+    val briefNewsRegions: Set<String> = setOf("IN")
 ) {
     val effectiveSeedArgb: Long
         get() = customAccentArgb ?: OrbitAccents.byId(accentId).seedColorArgb

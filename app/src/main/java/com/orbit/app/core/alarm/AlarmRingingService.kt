@@ -11,10 +11,13 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
 import android.os.IBinder
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
+import java.io.File
+import java.io.FileInputStream
 import com.orbit.app.R
 import com.orbit.app.core.database.SnoozeChallengeType
 import com.orbit.app.feature.reminders.AlarmRingActivity
@@ -86,7 +89,17 @@ class AlarmRingingService : Service() {
         startForeground(NOTIFICATION_ID, notification)
         startAudio(customTuneUri, tuneStartMs, tuneEndMs)
         startVibration()
-        runCatching { startActivity(ringIntent) }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val opts = android.app.ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                        android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    )
+                startActivity(ringIntent, opts.toBundle())
+            } else {
+                startActivity(ringIntent)
+            }
+        }
 
         return START_NOT_STICKY
     }
@@ -128,7 +141,13 @@ class AlarmRingingService : Service() {
         val player = MediaPlayer()
         return runCatching {
             player.setAudioAttributes(audioAttributes)
-            player.setDataSource(this, uri)
+            if (uri.scheme == "file" && uri.path != null) {
+                FileInputStream(File(uri.path!!)).use { fis ->
+                    player.setDataSource(fis.fd)
+                }
+            } else {
+                player.setDataSource(this, uri)
+            }
             player.isLooping = endMs <= startMs
             player.prepare()
             val duration = player.duration.toLong().coerceAtLeast(0L)

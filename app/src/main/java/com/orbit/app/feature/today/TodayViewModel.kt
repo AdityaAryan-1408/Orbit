@@ -7,6 +7,10 @@ import com.orbit.app.core.ai.OrbitAiResponse
 import com.orbit.app.core.alarm.ReminderRepository
 import com.orbit.app.core.brief.DailyBriefRepository
 import com.orbit.app.core.brief.DailyBriefSnapshot
+import com.orbit.app.core.brief.NewsArticle
+import com.orbit.app.core.brief.NewsService
+import com.orbit.app.core.brief.WeatherService
+import com.orbit.app.core.brief.WeatherSummary
 import com.orbit.app.core.database.HabitCategory
 import com.orbit.app.core.database.HabitEntity
 import com.orbit.app.core.database.RecurrenceType
@@ -26,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -34,6 +39,19 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
+
+data class WeatherUiState(
+    val isLoading: Boolean = false,
+    val summary: WeatherSummary? = null,
+    val needsPermission: Boolean = false,
+    val error: String? = null
+)
+
+data class NewsUiState(
+    val isLoading: Boolean = false,
+    val articles: List<NewsArticle> = emptyList(),
+    val error: String? = null
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -44,8 +62,16 @@ class TodayViewModel @Inject constructor(
     dailyBriefRepository: DailyBriefRepository,
     private val preferencesRepository: PreferencesRepository,
     private val widgetUpdater: NextRemindersWidgetUpdater,
-    private val aiRepository: OrbitAiRepository
+    private val aiRepository: OrbitAiRepository,
+    private val weatherService: WeatherService,
+    private val newsService: NewsService
 ) : ViewModel() {
+
+    private val _weatherState = MutableStateFlow(WeatherUiState())
+    val weatherState: StateFlow<WeatherUiState> = _weatherState.asStateFlow()
+
+    private val _newsState = MutableStateFlow(NewsUiState())
+    val newsState: StateFlow<NewsUiState> = _newsState.asStateFlow()
 
     private val _aiLoading = MutableStateFlow(false)
     val aiLoading: StateFlow<Boolean> = _aiLoading.asStateFlow()
@@ -224,6 +250,84 @@ class TodayViewModel @Inject constructor(
             _aiLoading.value = true
             _aiResponse.value = aiRepository.ask(prompt)
             _aiLoading.value = false
+        }
+    }
+
+    fun refreshBriefFeeds() {
+        viewModelScope.launch {
+            val settings = preferencesRepository.appearanceSettings.first()
+            if (settings.briefWeatherEnabled) {
+                if (!weatherService.hasLocationPermission()) {
+                    _weatherState.value = WeatherUiState(needsPermission = true)
+                } else {
+                    _weatherState.value = _weatherState.value.copy(isLoading = true, needsPermission = false, error = null)
+                    weatherService.fetchCurrentWeather()
+                        .onSuccess { w -> _weatherState.value = WeatherUiState(summary = w) }
+                        .onFailure { e -> _weatherState.value = WeatherUiState(error = e.message) }
+                }
+            } else {
+                _weatherState.value = WeatherUiState()
+            }
+
+            if (settings.briefNewsEnabled) {
+                _newsState.value = _newsState.value.copy(isLoading = true, error = null)
+                newsService.fetchNews(
+                    topicKeys = settings.briefNewsTopics,
+                    regionKeys = settings.briefNewsRegions,
+                    maxCount = settings.briefNewsCount
+                )
+                    .onSuccess { list -> _newsState.value = NewsUiState(articles = list) }
+                    .onFailure { e -> _newsState.value = NewsUiState(error = e.message) }
+            } else {
+                _newsState.value = NewsUiState()
+            }
+        }
+    }
+
+    fun setBriefWeatherEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setBriefWeatherEnabled(enabled)
+            refreshBriefFeeds()
+        }
+    }
+
+    fun setBriefNewsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setBriefNewsEnabled(enabled)
+            refreshBriefFeeds()
+        }
+    }
+
+    fun setBriefNewsCount(count: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setBriefNewsCount(count)
+            refreshBriefFeeds()
+        }
+    }
+
+    fun toggleBriefNewsTopic(topicKey: String) {
+        viewModelScope.launch {
+            val current = preferencesRepository.appearanceSettings.first().briefNewsTopics
+            val updated = if (topicKey in current && current.size > 1) {
+                current - topicKey
+            } else {
+                current + topicKey
+            }
+            preferencesRepository.setBriefNewsTopics(updated)
+            refreshBriefFeeds()
+        }
+    }
+
+    fun toggleBriefNewsRegion(regionKey: String) {
+        viewModelScope.launch {
+            val current = preferencesRepository.appearanceSettings.first().briefNewsRegions
+            val updated = if (regionKey in current && current.size > 1) {
+                current - regionKey
+            } else {
+                current + regionKey
+            }
+            preferencesRepository.setBriefNewsRegions(updated)
+            refreshBriefFeeds()
         }
     }
 }

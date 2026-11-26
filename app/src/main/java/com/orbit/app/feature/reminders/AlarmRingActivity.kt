@@ -253,15 +253,17 @@ class AlarmRingActivity : ComponentActivity() {
      * Prevent hardware volume keys from silencing or snoozing the alarm;
      * instead open the Smart Snooze Challenge if configured.
      */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        return when (keyCode) {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        return when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP,
             KeyEvent.KEYCODE_VOLUME_DOWN,
             KeyEvent.KEYCODE_VOLUME_MUTE -> {
-                onVolumeKeyPressed?.invoke()
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    onVolumeKeyPressed?.invoke()
+                }
                 true
             }
-            else -> super.onKeyDown(keyCode, event)
+            else -> super.dispatchKeyEvent(event)
         }
     }
 

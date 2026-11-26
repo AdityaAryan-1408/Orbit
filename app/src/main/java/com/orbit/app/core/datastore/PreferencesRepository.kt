@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.orbit.app.core.security.KeystoreCipher
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -40,6 +41,11 @@ class PreferencesRepository @Inject constructor(
         val AI_CLOUD_ENABLED = booleanPreferencesKey("ai_cloud_enabled")
         val ENCRYPTED_GROQ_API_KEY = stringPreferencesKey("encrypted_groq_api_key")
         val USER_NAME = stringPreferencesKey("user_name")
+        val BRIEF_WEATHER_ENABLED = booleanPreferencesKey("brief_weather_enabled")
+        val BRIEF_NEWS_ENABLED = booleanPreferencesKey("brief_news_enabled")
+        val BRIEF_NEWS_COUNT = intPreferencesKey("brief_news_count")
+        val BRIEF_NEWS_TOPICS = stringSetPreferencesKey("brief_news_topics")
+        val BRIEF_NEWS_REGIONS = stringSetPreferencesKey("brief_news_regions")
     }
 
     val appearanceSettings: Flow<AppearanceSettings> = context.orbitDataStore.data
@@ -66,7 +72,12 @@ class PreferencesRepository @Inject constructor(
                 briefPeriodHours = prefs[Keys.BRIEF_PERIOD_HOURS] ?: 12,
                 aiCloudEnabled = prefs[Keys.AI_CLOUD_ENABLED] ?: false,
                 hasGroqApiKey = !prefs[Keys.ENCRYPTED_GROQ_API_KEY].isNullOrBlank(),
-                userName = prefs[Keys.USER_NAME] ?: "Aditya"
+                userName = prefs[Keys.USER_NAME] ?: "Aditya",
+                briefWeatherEnabled = prefs[Keys.BRIEF_WEATHER_ENABLED] ?: true,
+                briefNewsEnabled = prefs[Keys.BRIEF_NEWS_ENABLED] ?: true,
+                briefNewsCount = prefs[Keys.BRIEF_NEWS_COUNT] ?: 5,
+                briefNewsTopics = prefs[Keys.BRIEF_NEWS_TOPICS] ?: setOf("TOP", "TECHNOLOGY"),
+                briefNewsRegions = prefs[Keys.BRIEF_NEWS_REGIONS] ?: setOf("IN")
             )
         }
 
@@ -138,6 +149,30 @@ class PreferencesRepository @Inject constructor(
         val trimmed = name.trim()
         context.orbitDataStore.edit {
             if (trimmed.isEmpty()) it.remove(Keys.USER_NAME) else it[Keys.USER_NAME] = trimmed
+        }
+    }
+
+    suspend fun setBriefWeatherEnabled(enabled: Boolean) {
+        context.orbitDataStore.edit { it[Keys.BRIEF_WEATHER_ENABLED] = enabled }
+    }
+
+    suspend fun setBriefNewsEnabled(enabled: Boolean) {
+        context.orbitDataStore.edit { it[Keys.BRIEF_NEWS_ENABLED] = enabled }
+    }
+
+    suspend fun setBriefNewsCount(count: Int) {
+        context.orbitDataStore.edit { it[Keys.BRIEF_NEWS_COUNT] = count.coerceIn(1, 15) }
+    }
+
+    suspend fun setBriefNewsTopics(topics: Set<String>) {
+        context.orbitDataStore.edit {
+            it[Keys.BRIEF_NEWS_TOPICS] = if (topics.isEmpty()) setOf("TOP") else topics
+        }
+    }
+
+    suspend fun setBriefNewsRegions(regions: Set<String>) {
+        context.orbitDataStore.edit {
+            it[Keys.BRIEF_NEWS_REGIONS] = if (regions.isEmpty()) setOf("IN") else regions
         }
     }
 }

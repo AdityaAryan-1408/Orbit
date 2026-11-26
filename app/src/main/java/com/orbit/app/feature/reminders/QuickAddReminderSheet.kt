@@ -5,7 +5,10 @@ import android.media.AudioAttributes
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import java.io.File
+import java.io.FileInputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -501,7 +504,14 @@ fun QuickAddReminderSheet(
                                                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                                                     .build()
                                             )
-                                            p.setDataSource(context, Uri.parse(customTuneUri))
+                                            val uri = Uri.parse(customTuneUri)
+                                            if (uri.scheme == "file" && uri.path != null) {
+                                                FileInputStream(File(uri.path!!)).use { fis ->
+                                                    p.setDataSource(fis.fd)
+                                                }
+                                            } else {
+                                                p.setDataSource(context, uri)
+                                            }
                                             p.setOnPreparedListener { mp ->
                                                 val startMs = tuneRange.start.toInt().coerceAtLeast(0)
                                                 if (startMs < mp.duration) mp.seekTo(startMs)
@@ -764,7 +774,8 @@ private fun WeekdaySelectorRow(
 private fun copyTuneToAppStorage(context: android.content.Context, sourceUri: Uri): Uri? {
     return runCatching {
         val tunesDir = File(context.filesDir, "tunes").apply { mkdirs() }
-        val destFile = File(tunesDir, "tune_${System.currentTimeMillis()}.audio")
+        val ext = resolveAudioExtension(context, sourceUri)
+        val destFile = File(tunesDir, "tune_${System.currentTimeMillis()}.$ext")
         context.contentResolver.openInputStream(sourceUri)?.use { input ->
             destFile.outputStream().use { output ->
                 input.copyTo(output)
@@ -774,10 +785,27 @@ private fun copyTuneToAppStorage(context: android.content.Context, sourceUri: Ur
     }.getOrNull()
 }
 
+private fun resolveAudioExtension(context: android.content.Context, uri: Uri): String {
+    val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    val fromName = name?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.isNotBlank() && it.length <= 5 }
+    if (fromName != null) return fromName
+    val mime = context.contentResolver.getType(uri)
+    return MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "mp3"
+}
+
 private fun readAudioDurationMs(context: android.content.Context, uri: Uri): Long {
     val retriever = MediaMetadataRetriever()
     return runCatching {
-        retriever.setDataSource(context, uri)
+        if (uri.scheme == "file" && uri.path != null) {
+            FileInputStream(File(uri.path!!)).use { fis ->
+                retriever.setDataSource(fis.fd)
+            }
+        } else {
+            retriever.setDataSource(context, uri)
+        }
         retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 30_000L
     }.getOrDefault(30_000L).also {
         runCatching { retriever.release() }
