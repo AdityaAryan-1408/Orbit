@@ -1,18 +1,31 @@
 package com.orbit.app.core.planner
 
+import com.orbit.app.core.database.FocusDao
+import com.orbit.app.core.database.FocusSessionEntity
+import com.orbit.app.core.database.FocusSessionStatus
 import com.orbit.app.core.database.HabitCategory
 import com.orbit.app.core.database.HabitDao
 import com.orbit.app.core.database.HabitEntity
 import com.orbit.app.core.database.HabitLogEntity
 import com.orbit.app.core.database.RecurrenceCalculator
+import com.orbit.app.core.database.ReminderDao
+import com.orbit.app.core.database.ReminderEntity
 import com.orbit.app.core.database.TaskDao
 import com.orbit.app.core.database.TaskEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
+
+enum class ActivityTimeframe(val label: String) {
+    WEEK("Week"),
+    MONTH("Month"),
+    ALL("All Time")
+}
 
 data class HabitWithProgress(
     val habit: HabitEntity,
@@ -30,13 +43,22 @@ data class ActivitySummary(
     val completedHabitUnitsThisWeek: Int,
     val totalHabitUnitsThisWeek: Int,
     val dailyBarFractions: List<Pair<String, Float>>,
-    val categoryBreakdowns: List<Pair<HabitCategory, Float>>
+    val categoryBreakdowns: List<Pair<HabitCategory, Float>>,
+    val totalFocusMinutes: Int = 0,
+    val completedFocusSessions: Int = 0,
+    val abandonedFocusSessions: Int = 0,
+    val focusMinutesByTag: List<Pair<String, Int>> = emptyList(),
+    val completedTasksCount: Int = 0,
+    val pendingTasksCount: Int = 0,
+    val activeRemindersCount: Int = 0
 )
 
 @Singleton
 class PlannerRepository @Inject constructor(
     private val habitDao: HabitDao,
-    private val taskDao: TaskDao
+    private val taskDao: TaskDao,
+    private val focusDao: FocusDao,
+    private val reminderDao: ReminderDao
 ) {
     val tasks: Flow<List<TaskEntity>> = taskDao.observeAllTasks()
 
@@ -58,16 +80,57 @@ class PlannerRepository @Inject constructor(
         }
     }
 
-    fun observeActivitySummary(today: LocalDate = LocalDate.now()): Flow<ActivitySummary> {
+    fun observeActivitySummary(
+        timeframe: ActivityTimeframe = ActivityTimeframe.WEEK,
+        today: LocalDate = LocalDate.now()
+    ): Flow<ActivitySummary> {
         val weekStart = today.with(DayOfWeek.MONDAY)
         val weekEnd = weekStart.plusDays(6)
-        val lookbackStart = today.minusDays(29)
+        val lookbackStart = when (timeframe) {
+            ActivityTimeframe.WEEK -> today.minusDays(29)
+            ActivityTimeframe.MONTH -> today.minusDays(29)
+            ActivityTimeframe.ALL -> today.minusDays(365)
+        }
 
         return combine(
             habitDao.observeActiveHabits(),
-            habitDao.observeLogsBetween(lookbackStart.toEpochDay(), weekEnd.toEpochDay())
-        ) { habits, logs ->
-            computeActivitySummary(habits, logs, today)
+            habitDao.observeLogsBetween(lookbackStart.toEpochDay(), weekEnd.toEpochDay()),
+            focusDao.observeHistory(),
+            taskDao.observeAllTasks(),
+            reminderDao.observeAll()
+        ) { habits, logs, focusHistory, allTasks, allReminders ->
+            val base = computeActivitySummary(habits, logs, today)
+            val cutoffMs = when (timeframe) {
+                ActivityTimeframe.WEEK -> weekStart.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                ActivityTimeframe.MONTH -> today.minusDays(30).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                ActivityTimeframe.ALL -> 0L
+            }
+
+            val scopedFocus = focusHistory.filter { it.startedAtEpochMs >= cutoffMs }
+            val completedFocus = scopedFocus.count { it.status == FocusSessionStatus.COMPLETED }
+            val abandonedFocus = scopedFocus.count { it.status == FocusSessionStatus.ABANDONED }
+            val totalFocusMin = scopedFocus
+                .filter { it.status == FocusSessionStatus.COMPLETED || it.status == FocusSessionStatus.ABANDONED }
+                .sumOf { it.elapsedSeconds } / 60
+
+            val byTag = scopedFocus
+                .filter { it.elapsedSeconds >= 60 }
+                .groupBy { it.label }
+                .mapValues { (_, list) -> list.sumOf { it.elapsedSeconds } / 60 }
+                .entries
+                .sortedByDescending { it.value }
+                .take(5)
+                .map { it.key to it.value }
+
+            base.copy(
+                totalFocusMinutes = totalFocusMin,
+                completedFocusSessions = completedFocus,
+                abandonedFocusSessions = abandonedFocus,
+                focusMinutesByTag = byTag,
+                completedTasksCount = allTasks.count { it.isCompleted },
+                pendingTasksCount = allTasks.count { !it.isCompleted },
+                activeRemindersCount = allReminders.count { it.isEnabled }
+            )
         }
     }
 

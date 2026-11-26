@@ -76,6 +76,8 @@ fun OrbitRootScaffold(
     val hazeState = LocalHazeState.current
 
     val todayViewModel: TodayViewModel = hiltViewModel()
+    val focusViewModel: FocusViewModel = hiltViewModel()
+    val focusUiState by focusViewModel.uiState.collectAsStateWithLifecycle()
     val selectedDate by todayViewModel.selectedDate.collectAsStateWithLifecycle()
     val habits by todayViewModel.habits.collectAsStateWithLifecycle()
     val tasks by todayViewModel.tasks.collectAsStateWithLifecycle()
@@ -179,13 +181,17 @@ fun OrbitRootScaffold(
                     )
                 }
                 composable<OrbitRoute.Focus> {
-                    val focusViewModel: FocusViewModel = hiltViewModel()
                     FocusScreen(viewModel = focusViewModel)
                 }
                 composable<OrbitRoute.Activity> {
                     val activityViewModel: ActivityViewModel = hiltViewModel()
                     val summary by activityViewModel.summary.collectAsStateWithLifecycle()
-                    ActivityScreen(summary = summary)
+                    val timeframe by activityViewModel.timeframe.collectAsStateWithLifecycle()
+                    ActivityScreen(
+                        summary = summary,
+                        timeframe = timeframe,
+                        onTimeframeChange = activityViewModel::setTimeframe
+                    )
                 }
                 composable<OrbitRoute.Settings> {
                     SettingsScreen(
@@ -214,21 +220,23 @@ fun OrbitRootScaffold(
                 }
             }
 
-            FloatingPillNav(
-                items = navItems,
-                currentRoute = currentTab,
-                onSelect = { target ->
-                    navController.navigate(target) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
+            if (!(currentTab == OrbitRoute.Focus && focusUiState.isRunning)) {
+                FloatingPillNav(
+                    items = navItems,
+                    currentRoute = currentTab,
+                    onSelect = { target ->
+                        navController.navigate(target) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
                         }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-                onAddClick = { showQuickAdd = true },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+                    },
+                    onAddClick = { showQuickAdd = true },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
         }
     }
 

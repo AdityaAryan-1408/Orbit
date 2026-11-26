@@ -139,29 +139,31 @@ fun FocusScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     color = colors.textPrimary
                 )
-                GlassChip(
-                    selected = false,
-                    onClick = { showDistractionSheet = true }
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (!uiState.isRunning) {
+                    GlassChip(
+                        selected = false,
+                        onClick = { showDistractionSheet = true }
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = if (hasUsageAccess) colors.secondaryMint else colors.accentText,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (hasUsageAccess) {
-                                "Distractions (${distractingPackages.size})"
-                            } else {
-                                "Distraction check"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (hasUsageAccess) colors.secondaryMint else colors.accentText
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = if (hasUsageAccess) colors.secondaryMint else colors.accentText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (hasUsageAccess) {
+                                    "Distractions (${distractingPackages.size})"
+                                } else {
+                                    "Distraction check"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (hasUsageAccess) colors.secondaryMint else colors.accentText
+                            )
+                        }
                     }
                 }
             }
@@ -191,58 +193,60 @@ fun FocusScreen(
             }
         }
 
-        // Custom & Default Tag Selector
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                tags.forEach { label ->
-                    val selected = uiState.selectedLabel == label
-                    GlassChip(
-                        selected = selected,
-                        onClick = { viewModel.selectLabel(label) }
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+        // Custom & Default Tag Selector (hidden while timer is running for distraction-free focus)
+        if (!uiState.isRunning) {
+            item {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tags.forEach { label ->
+                        val selected = uiState.selectedLabel == label
+                        GlassChip(
+                            selected = selected,
+                            onClick = { viewModel.selectLabel(label) }
                         ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) colors.accentText else colors.textPrimary
-                            )
-                            if (!uiState.isSessionActive && tags.size > 1) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Delete tag $label",
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .clickable { viewModel.removeCustomTag(label) }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) colors.accentText else colors.textPrimary
                                 )
+                                if (!uiState.isSessionActive && tags.size > 1) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Delete tag $label",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clickable { viewModel.removeCustomTag(label) }
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                if (!uiState.isSessionActive) {
-                    GlassChip(selected = false, onClick = { showAddTagDialog = true }) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Add custom tag",
-                                tint = colors.accentText,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Tag",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.accentText
-                            )
+                    if (!uiState.isSessionActive) {
+                        GlassChip(selected = false, onClick = { showAddTagDialog = true }) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Add custom tag",
+                                    tint = colors.accentText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Tag",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.accentText
+                                )
+                            }
                         }
                     }
                 }
@@ -341,9 +345,10 @@ fun FocusScreen(
             }
         }
 
-        // Weekly Strip + Monthly Calendar Modal trigger (clicking a date opens popup)
-        item {
-            GlassCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
+        // Weekly Strip + Monthly Calendar Modal trigger (hidden while timer is running)
+        if (!uiState.isRunning) {
+            item {
+                GlassCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -416,9 +421,10 @@ fun FocusScreen(
                 }
             }
         }
+        }
 
-        // Session History
-        if (history.isNotEmpty()) {
+        // Session History (hidden while timer is running)
+        if (!uiState.isRunning && history.isNotEmpty()) {
             item {
                 Row(
                     modifier = Modifier

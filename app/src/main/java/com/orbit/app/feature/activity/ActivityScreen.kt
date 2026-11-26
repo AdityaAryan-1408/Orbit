@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,32 +24,70 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.orbit.app.core.designsystem.components.GlassCard
+import com.orbit.app.core.designsystem.components.GlassChip
+import com.orbit.app.core.designsystem.components.ProgressRing
 import com.orbit.app.core.designsystem.theme.LocalOrbitColors
 import com.orbit.app.core.planner.ActivitySummary
+import com.orbit.app.core.planner.ActivityTimeframe
 
 @Composable
 fun ActivityScreen(
     summary: ActivitySummary,
+    timeframe: ActivityTimeframe,
+    onTimeframeChange: (ActivityTimeframe) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalOrbitColors.current
+    val focusHoursText = if (summary.totalFocusMinutes >= 60) {
+        "${summary.totalFocusMinutes / 60}h ${summary.totalFocusMinutes % 60}m"
+    } else {
+        "${summary.totalFocusMinutes}m"
+    }
+    val totalFocusSessions = summary.completedFocusSessions + summary.abandonedFocusSessions
+    val focusSuccessRate = if (totalFocusSessions == 0) {
+        0f
+    } else {
+        summary.completedFocusSessions.toFloat() / totalFocusSessions
+    }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text(
-                text = "Activity",
-                style = MaterialTheme.typography.headlineLarge,
-                color = colors.textPrimary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Activity",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = colors.textPrimary
+                )
+            }
         }
 
-        // Momentum Card
+        // Timeframe Switcher (Week | Month | All Time)
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActivityTimeframe.entries.forEach { tf ->
+                    val selected = timeframe == tf
+                    GlassChip(selected = selected, onClick = { onTimeframeChange(tf) }) {
+                        Text(
+                            text = tf.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) colors.accentText else colors.textPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Hero Momentum Card
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -88,13 +125,13 @@ fun ActivityScreen(
                             modifier = Modifier.weight(1f)
                         )
                         StatTile(
-                            label = "Completion",
+                            label = "Habits",
                             value = "${summary.weeklyCompletionPercent}%",
                             modifier = Modifier.weight(1f)
                         )
                         StatTile(
-                            label = "Done",
-                            value = "${summary.completedHabitUnitsThisWeek}/${summary.totalHabitUnitsThisWeek}",
+                            label = "Focused",
+                            value = focusHoursText,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -102,15 +139,105 @@ fun ActivityScreen(
             }
         }
 
-        // Weekly Completion Bar Chart
+        // Focus Performance & Tag Breakdown
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(
-                        text = "Weekly Completion",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Focus Record",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "${summary.completedFocusSessions} completed • ${summary.abandonedFocusSessions} ended early",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary
+                            )
+                        }
+                        ProgressRing(
+                            progress = focusSuccessRate,
+                            size = 52.dp,
+                            ringColor = colors.secondaryMint,
+                            label = "${(focusSuccessRate * 100).toInt()}%"
+                        )
+                    }
+
+                    if (summary.focusMinutesByTag.isNotEmpty()) {
+                        val maxTagMin = summary.focusMinutesByTag.maxOf { it.second }.coerceAtLeast(1)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            summary.focusMinutesByTag.forEach { (tag, mins) ->
+                                val fraction = mins.toFloat() / maxTagMin
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = tag,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.textPrimary
+                                        )
+                                        Text(
+                                            text = "${mins}m",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.accentText
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(7.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.ringTrack)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(fraction.coerceIn(0.06f, 1f))
+                                                .fillMaxHeight()
+                                                .clip(CircleShape)
+                                                .background(colors.accent)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Complete a Focus session to see time breakdown by tag.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Weekly Habit Completion Bar Chart
+        item {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Weekly Habits",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "${summary.completedHabitUnitsThisWeek}/${summary.totalHabitUnitsThisWeek} done",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.accentText
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -153,7 +280,40 @@ fun ActivityScreen(
             }
         }
 
-        // Category Breakdown
+        // Tasks & Reminders Snapshot
+        item {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Tasks & Schedule",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StatTile(
+                            label = "Tasks Done",
+                            value = "${summary.completedTasksCount}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatTile(
+                            label = "Pending",
+                            value = "${summary.pendingTasksCount}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatTile(
+                            label = "Alarms/Rem",
+                            value = "${summary.activeRemindersCount}",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Habit Category Breakdown
         if (summary.categoryBreakdowns.isNotEmpty()) {
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
