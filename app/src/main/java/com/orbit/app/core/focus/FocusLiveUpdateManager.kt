@@ -200,13 +200,28 @@ class FocusLiveUpdateManager @Inject constructor(
             stopIntent
         ).build()
 
+        val safeTotal = plannedSeconds.coerceAtLeast(1)
+        val safeElapsed = elapsedSeconds.coerceIn(0, safeTotal)
+        val remaining = (safeTotal - safeElapsed).coerceAtLeast(0)
+        val trackColor = 0x5594A3B8
+
         val progressStyle = Notification.ProgressStyle()
             .setStyledByProgress(true)
-            .setProgress(elapsedSeconds.coerceAtLeast(1))
-            .addProgressSegment(
-                Notification.ProgressStyle.Segment(plannedSeconds.coerceAtLeast(1))
-                    .setColor(accentColorArgb.toInt())
-            )
+            .setProgress(safeElapsed.coerceAtLeast(1))
+            .apply {
+                if (safeElapsed > 0) {
+                    addProgressSegment(
+                        Notification.ProgressStyle.Segment(safeElapsed)
+                            .setColor(accentColorArgb.toInt())
+                    )
+                }
+                if (remaining > 0) {
+                    addProgressSegment(
+                        Notification.ProgressStyle.Segment(remaining)
+                            .setColor(trackColor)
+                    )
+                }
+            }
             .setProgressTrackerIcon(
                 Icon.createWithResource(context, R.drawable.ic_orbit_planet)
             )
