@@ -47,6 +47,9 @@ class NotificationRepository @Inject constructor(
     }
 
     suspend fun saveCaptured(entity: CapturedNotificationEntity) {
+        if (notificationDao.countByKeyAndTime(entity.notificationKey, entity.postedAtEpochMs) > 0) {
+            return
+        }
         val rule = notificationDao.getRule(entity.packageName)
         val markedImportant = when {
             rule != null -> rule.isPrioritized

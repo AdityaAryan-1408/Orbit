@@ -26,11 +26,20 @@ class OrbitNotificationListenerService : NotificationListenerService() {
         super.onListenerConnected()
         serviceScope.launch {
             notificationRepository.pruneExpired()
+            runCatching { activeNotifications?.toList().orEmpty() }
+                .getOrDefault(emptyList())
+                .forEach { captureNotification(it) }
         }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val posted = sbn ?: return
+        serviceScope.launch {
+            captureNotification(posted)
+        }
+    }
+
+    private suspend fun captureNotification(posted: StatusBarNotification) {
         val notification = posted.notification ?: return
 
         // Skip ongoing background services & group summary shells
@@ -50,23 +59,21 @@ class OrbitNotificationListenerService : NotificationListenerService() {
         val category = notification.category.orEmpty()
         val isImportant = category in IMPORTANT_CATEGORIES
 
-        serviceScope.launch {
-            if (!notificationRepository.shouldCapture(pkg)) return@launch
+        if (!notificationRepository.shouldCapture(pkg)) return
 
-            notificationRepository.saveCaptured(
-                CapturedNotificationEntity(
-                    notificationKey = posted.key,
-                    packageName = pkg,
-                    appName = appName,
-                    title = title.ifBlank { appName },
-                    text = text,
-                    subText = subText,
-                    category = category,
-                    postedAtEpochMs = posted.postTime,
-                    isImportant = isImportant
-                )
+        notificationRepository.saveCaptured(
+            CapturedNotificationEntity(
+                notificationKey = posted.key,
+                packageName = pkg,
+                appName = appName,
+                title = title.ifBlank { appName },
+                text = text,
+                subText = subText,
+                category = category,
+                postedAtEpochMs = posted.postTime,
+                isImportant = isImportant
             )
-        }
+        )
     }
 
     override fun onDestroy() {

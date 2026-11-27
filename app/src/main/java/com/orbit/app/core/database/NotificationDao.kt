@@ -31,6 +31,9 @@ interface NotificationDao {
     @Query("SELECT COUNT(*) FROM captured_notifications WHERE isArchived = 0 AND isRead = 0")
     fun observeActiveCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM captured_notifications WHERE notificationKey = :key AND postedAtEpochMs = :postedAtEpochMs")
+    suspend fun countByKeyAndTime(key: String, postedAtEpochMs: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: CapturedNotificationEntity): Long
 

@@ -9,6 +9,8 @@ import android.media.RingtoneManager
 object OrbitNotificationChannels {
     const val CHANNEL_REMINDERS = "orbit_reminders"
     const val CHANNEL_ALARMS = "orbit_alarms"
+    const val CHANNEL_DAILY_BRIEF = "orbit_daily_brief"
+    const val CHANNEL_WORKOUTS = "orbit_workouts"
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -41,7 +43,25 @@ object OrbitNotificationChannels {
             setSound(alarmSound, alarmAudio)
         }
 
+        val dailyBriefChannel = NotificationChannel(
+            CHANNEL_DAILY_BRIEF,
+            "Daily Brief",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Morning (8 AM) and Evening (10 PM) AI daily brief summaries"
+        }
+
+        val workoutsChannel = NotificationChannel(
+            CHANNEL_WORKOUTS,
+            "Workouts & Streaks",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Workout streak milestones and streak-at-risk reminders"
+        }
+
         manager.createNotificationChannel(reminderChannel)
         manager.createNotificationChannel(alarmChannel)
+        manager.createNotificationChannel(dailyBriefChannel)
+        manager.createNotificationChannel(workoutsChannel)
     }
 }

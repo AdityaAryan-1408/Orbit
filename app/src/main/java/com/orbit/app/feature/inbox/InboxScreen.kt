@@ -116,11 +116,18 @@ fun InboxScreen(
                             tint = colors.textPrimary
                         )
                     }
-                    Text(
-                        text = "Inbox",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.textPrimary
-                    )
+                    Column {
+                        Text(
+                            text = "Inbox",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "Last 24 hours",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TonalCircleButton(onClick = { showInboxSettings = true }) {

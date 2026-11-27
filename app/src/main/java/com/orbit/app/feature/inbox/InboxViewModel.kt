@@ -68,8 +68,10 @@ class InboxViewModel @Inject constructor(
     ) { items, rules, query, filter ->
         val ruleMap = rules.associateBy { it.packageName }
         val q = query.trim().lowercase()
+        val windowCutoff = System.currentTimeMillis() - 24L * 3_600_000L
 
         val filtered = items.filter { item ->
+            if (item.postedAtEpochMs < windowCutoff) return@filter false
             val rule = ruleMap[item.packageName]
             val effectiveImportant = if (rule != null) rule.isPrioritized else item.isImportant
             val matchesFilter = when (filter) {

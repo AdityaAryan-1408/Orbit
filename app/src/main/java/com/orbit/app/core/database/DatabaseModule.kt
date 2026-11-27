@@ -155,6 +155,27 @@ private val MIGRATION_6_7: Migration = object : Migration(6, 7) {
     }
 }
 
+private val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `workouts` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `type` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `durationMinutes` INTEGER NOT NULL,
+                `distanceKm` REAL,
+                `calories` INTEGER,
+                `notes` TEXT NOT NULL,
+                `imagePathsCsv` TEXT NOT NULL,
+                `dateEpochDay` INTEGER NOT NULL,
+                `loggedAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -175,7 +196,8 @@ object DatabaseModule {
                 MIGRATION_3_4,
                 MIGRATION_4_5,
                 MIGRATION_5_6,
-                MIGRATION_6_7
+                MIGRATION_6_7,
+                MIGRATION_7_8
             )
             .build()
     }
@@ -197,4 +219,7 @@ object DatabaseModule {
 
     @Provides
     fun provideFocusDao(database: OrbitDatabase): FocusDao = database.focusDao()
+
+    @Provides
+    fun provideWorkoutDao(database: OrbitDatabase): WorkoutDao = database.workoutDao()
 }

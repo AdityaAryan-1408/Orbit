@@ -1,6 +1,9 @@
 package com.orbit.app.core.brief
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
@@ -163,26 +166,43 @@ object NewsRssParser {
 @Singleton
 class NewsService @Inject constructor() {
 
+    private var cachedArticles: List<NewsArticle> = emptyList()
+    private var lastCacheKey: String = ""
+    private var lastFetchedAtMs: Long = 0L
+
     suspend fun fetchNews(
         topicKeys: Set<String>,
         regionKeys: Set<String>,
-        maxCount: Int
+        maxCount: Int,
+        forceRefresh: Boolean = false
     ): Result<List<NewsArticle>> =
         withContext(Dispatchers.IO) {
+            val cacheKey = "${topicKeys.sorted().joinToString(",")}|${regionKeys.sorted().joinToString(",")}|$maxCount"
+            val now = System.currentTimeMillis()
+            if (!forceRefresh && cachedArticles.isNotEmpty() && cacheKey == lastCacheKey && (now - lastFetchedAtMs) < CACHE_TTL_MS) {
+                return@withContext Result.success(cachedArticles)
+            }
             runCatching {
                 val topics = NewsTopic.fromKeys(topicKeys)
                 val regions = NewsRegion.fromKeys(regionKeys)
                 val feeds = regions.flatMap { region -> topics.map { topic -> region to topic } }
                 val perFeed = ((maxCount + feeds.size - 1) / feeds.size).coerceAtLeast(2)
+
+                val feedResults = coroutineScope {
+                    feeds.map { (region, topic) ->
+                        async {
+                            val xml = fetchUrl(topic.buildUrl(region)) ?: return@async emptyList()
+                            val label = if (regions.size > 1) "${topic.label} • ${region.key}" else topic.label
+                            runCatching {
+                                NewsRssParser.parse(xml, label, perFeed)
+                            }.getOrDefault(emptyList())
+                        }
+                    }.awaitAll()
+                }
+
                 val collected = mutableListOf<NewsArticle>()
                 val seenLinks = mutableSetOf<String>()
-
-                for ((region, topic) in feeds) {
-                    val xml = fetchUrl(topic.buildUrl(region)) ?: continue
-                    val label = if (regions.size > 1) "${topic.label} • ${region.key}" else topic.label
-                    val items = runCatching {
-                        NewsRssParser.parse(xml, label, perFeed)
-                    }.getOrDefault(emptyList())
+                for (items in feedResults) {
                     for (item in items) {
                         if (seenLinks.add(item.link)) {
                             collected.add(item)
@@ -190,9 +210,17 @@ class NewsService @Inject constructor() {
                     }
                 }
                 if (collected.isEmpty()) error("Unable to load news feeds")
-                collected.take(maxCount)
+                val result = collected.take(maxCount)
+                cachedArticles = result
+                lastCacheKey = cacheKey
+                lastFetchedAtMs = System.currentTimeMillis()
+                result
             }
         }
+
+    private companion object {
+        const val CACHE_TTL_MS = 10L * 60_000L
+    }
 
     private fun fetchUrl(urlStr: String): String? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {

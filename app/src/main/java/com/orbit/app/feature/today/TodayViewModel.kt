@@ -4,13 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.orbit.app.core.ai.OrbitAiRepository
 import com.orbit.app.core.ai.OrbitAiResponse
+import com.orbit.app.core.ai.OrbitAiSource
 import com.orbit.app.core.alarm.ReminderRepository
+import com.orbit.app.core.alarm.ScheduledTasksReceiver
 import com.orbit.app.core.brief.DailyBriefRepository
 import com.orbit.app.core.brief.DailyBriefSnapshot
 import com.orbit.app.core.brief.NewsArticle
 import com.orbit.app.core.brief.NewsService
 import com.orbit.app.core.brief.WeatherService
 import com.orbit.app.core.brief.WeatherSummary
+import com.orbit.app.core.database.AppMetadataDao
 import com.orbit.app.core.database.HabitCategory
 import com.orbit.app.core.database.HabitEntity
 import com.orbit.app.core.database.RecurrenceType
@@ -24,6 +27,7 @@ import com.orbit.app.core.planner.PlannerRepository
 import com.orbit.app.widget.NextRemindersWidgetUpdater
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,7 +68,8 @@ class TodayViewModel @Inject constructor(
     private val widgetUpdater: NextRemindersWidgetUpdater,
     private val aiRepository: OrbitAiRepository,
     private val weatherService: WeatherService,
-    private val newsService: NewsService
+    private val newsService: NewsService,
+    private val appMetadataDao: AppMetadataDao
 ) : ViewModel() {
 
     private val _weatherState = MutableStateFlow(WeatherUiState())
@@ -130,13 +135,41 @@ class TodayViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = DailyBriefSnapshot(
                 generatedAtEpochMs = 0L,
-                periodHours = 12,
+                periodHours = 24,
                 totalNotifications = 0,
                 importantNotifications = emptyList(),
                 notificationsByApp = emptyMap(),
                 upcomingReminders = emptyList()
             )
         )
+
+    init {
+        loadSavedBriefSummary()
+        refreshBriefFeeds(forceRefresh = false)
+        viewModelScope.launch {
+            while (true) {
+                delay(15L * 60_000L)
+                refreshBriefFeeds(forceRefresh = true)
+            }
+        }
+    }
+
+    fun loadSavedBriefSummary() {
+        viewModelScope.launch {
+            if (_aiResponse.value != null) return@launch
+            val saved = appMetadataDao.get(ScheduledTasksReceiver.KEY_BRIEF_SUMMARY) ?: return@launch
+            val sourceName = appMetadataDao.get(ScheduledTasksReceiver.KEY_BRIEF_PROVIDER)?.value
+            val source = runCatching {
+                sourceName?.let { OrbitAiSource.valueOf(it) }
+            }.getOrNull() ?: OrbitAiSource.ON_DEVICE
+            if (saved.value.isNotBlank()) {
+                _aiResponse.value = OrbitAiResponse(
+                    answer = saved.value,
+                    source = source
+                )
+            }
+        }
+    }
 
     fun selectDate(date: LocalDate) {
         _selectedDate.value = date
@@ -253,33 +286,38 @@ class TodayViewModel @Inject constructor(
         }
     }
 
-    fun refreshBriefFeeds() {
+    fun refreshBriefFeeds(forceRefresh: Boolean = false) {
         viewModelScope.launch {
             val settings = preferencesRepository.appearanceSettings.first()
-            if (settings.briefWeatherEnabled) {
-                if (!weatherService.hasLocationPermission()) {
-                    _weatherState.value = WeatherUiState(needsPermission = true)
+            launch {
+                if (settings.briefWeatherEnabled) {
+                    if (!weatherService.hasLocationPermission()) {
+                        _weatherState.value = WeatherUiState(needsPermission = true)
+                    } else {
+                        _weatherState.value = _weatherState.value.copy(isLoading = true, needsPermission = false, error = null)
+                        weatherService.fetchCurrentWeather()
+                            .onSuccess { w -> _weatherState.value = WeatherUiState(summary = w) }
+                            .onFailure { e -> _weatherState.value = WeatherUiState(error = e.message) }
+                    }
                 } else {
-                    _weatherState.value = _weatherState.value.copy(isLoading = true, needsPermission = false, error = null)
-                    weatherService.fetchCurrentWeather()
-                        .onSuccess { w -> _weatherState.value = WeatherUiState(summary = w) }
-                        .onFailure { e -> _weatherState.value = WeatherUiState(error = e.message) }
+                    _weatherState.value = WeatherUiState()
                 }
-            } else {
-                _weatherState.value = WeatherUiState()
             }
 
-            if (settings.briefNewsEnabled) {
-                _newsState.value = _newsState.value.copy(isLoading = true, error = null)
-                newsService.fetchNews(
-                    topicKeys = settings.briefNewsTopics,
-                    regionKeys = settings.briefNewsRegions,
-                    maxCount = settings.briefNewsCount
-                )
-                    .onSuccess { list -> _newsState.value = NewsUiState(articles = list) }
-                    .onFailure { e -> _newsState.value = NewsUiState(error = e.message) }
-            } else {
-                _newsState.value = NewsUiState()
+            launch {
+                if (settings.briefNewsEnabled) {
+                    _newsState.value = _newsState.value.copy(isLoading = true, error = null)
+                    newsService.fetchNews(
+                        topicKeys = settings.briefNewsTopics,
+                        regionKeys = settings.briefNewsRegions,
+                        maxCount = settings.briefNewsCount,
+                        forceRefresh = forceRefresh
+                    )
+                        .onSuccess { list -> _newsState.value = NewsUiState(articles = list) }
+                        .onFailure { e -> _newsState.value = NewsUiState(error = e.message) }
+                } else {
+                    _newsState.value = NewsUiState()
+                }
             }
         }
     }

@@ -131,9 +131,9 @@ fun QuickAddReminderSheet(
     var habitColorArgb by remember { mutableLongStateOf(OrbitAccents.Coral.seedColorArgb) }
     var habitDaysMask by remember { mutableIntStateOf(0b1111111) }
 
-    // Reminder state
+    // Reminder state (supports multiple times per day, e.g. Medicine 2x/day)
     var reminderDate by remember { mutableStateOf(LocalDate.now()) }
-    var reminderTime by remember { mutableStateOf(LocalTime.of(9, 0)) }
+    var reminderTimes by remember { mutableStateOf(listOf(LocalTime.of(9, 0))) }
     var reminderRecurrence by remember { mutableStateOf(RecurrenceType.NONE) }
     var reminderDaysMask by remember { mutableIntStateOf(0) }
     var remindDayBeforeMultiple by remember { mutableStateOf(false) }
@@ -340,13 +340,60 @@ fun QuickAddReminderSheet(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Text("Date & Time", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Date & Times (${reminderTimes.size})", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         GlassChip(selected = true, onClick = { showDatePicker = true }) {
                             Text(reminderDate.format(dateFmt), style = MaterialTheme.typography.labelLarge, color = colors.accentText)
                         }
-                        GlassChip(selected = true, onClick = { showReminderTimePicker = true }) {
-                            Text(reminderTime.format(timeFmt), style = MaterialTheme.typography.labelLarge, color = colors.accentText)
+                        reminderTimes.forEach { t ->
+                            GlassChip(
+                                selected = true,
+                                onClick = {
+                                    if (reminderTimes.size > 1) {
+                                        reminderTimes = reminderTimes - t
+                                    }
+                                }
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(t.format(timeFmt), style = MaterialTheme.typography.labelLarge, color = colors.accentText)
+                                    if (reminderTimes.size > 1) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(14.dp), tint = colors.accentText)
+                                    }
+                                }
+                            }
+                        }
+                        GlassChip(selected = false, onClick = { showReminderTimePicker = true }) {
+                            Text("+ Add Time", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GlassChip(
+                            selected = false,
+                            onClick = {
+                                reminderTimes = listOf(LocalTime.of(9, 0), LocalTime.of(21, 0))
+                                reminderRecurrence = RecurrenceType.DAILY
+                            }
+                        ) {
+                            Text("2x Daily (9 AM, 9 PM)", style = MaterialTheme.typography.labelMedium)
+                        }
+                        GlassChip(
+                            selected = false,
+                            onClick = {
+                                reminderTimes = listOf(LocalTime.of(8, 0), LocalTime.of(14, 0), LocalTime.of(21, 0))
+                                reminderRecurrence = RecurrenceType.DAILY
+                            }
+                        ) {
+                            Text("3x Daily", style = MaterialTheme.typography.labelMedium)
                         }
                     }
 
@@ -614,25 +661,28 @@ fun QuickAddReminderSheet(
                             )
                             QuickAddTab.TASK -> onCreateTask(title, notes)
                             QuickAddTab.REMINDER -> {
-                                var zdt = ZonedDateTime.of(reminderDate, reminderTime, ZoneId.systemDefault())
-                                if (!zdt.isAfter(ZonedDateTime.now())) {
-                                    zdt = zdt.plusDays(1)
+                                val nowZdt = ZonedDateTime.now()
+                                reminderTimes.forEach { t ->
+                                    var zdt = ZonedDateTime.of(reminderDate, t, ZoneId.systemDefault())
+                                    if (!zdt.isAfter(nowZdt)) {
+                                        zdt = zdt.plusDays(1)
+                                    }
+                                    onCreateReminder(
+                                        title,
+                                        notes,
+                                        zdt.toInstant().toEpochMilli(),
+                                        false,
+                                        reminderRecurrence,
+                                        reminderDaysMask,
+                                        10,
+                                        SnoozeChallengeType.NONE,
+                                        1,
+                                        null,
+                                        0L,
+                                        0L,
+                                        remindDayBeforeMultiple
+                                    )
                                 }
-                                onCreateReminder(
-                                    title,
-                                    notes,
-                                    zdt.toInstant().toEpochMilli(),
-                                    false,
-                                    reminderRecurrence,
-                                    reminderDaysMask,
-                                    10,
-                                    SnoozeChallengeType.NONE,
-                                    1,
-                                    null,
-                                    0L,
-                                    0L,
-                                    remindDayBeforeMultiple
-                                )
                             }
                             QuickAddTab.ALARM -> {
                                 val today = LocalDate.now()
@@ -674,10 +724,12 @@ fun QuickAddReminderSheet(
                     .height(52.dp)
             ) {
                 Text(
-                    if (activeTab == QuickAddTab.ALARM && alarmTimes.size > 1) {
-                        "Save ${alarmTimes.size} Alarms"
-                    } else {
-                        "Save ${activeTab.label}"
+                    when {
+                        activeTab == QuickAddTab.REMINDER && reminderTimes.size > 1 ->
+                            "Save ${reminderTimes.size} Reminders"
+                        activeTab == QuickAddTab.ALARM && alarmTimes.size > 1 ->
+                            "Save ${alarmTimes.size} Alarms"
+                        else -> "Save ${activeTab.label}"
                     }
                 )
             }
@@ -707,14 +759,18 @@ fun QuickAddReminderSheet(
     }
 
     if (showReminderTimePicker) {
-        val pickerState = rememberTimePickerState(initialHour = reminderTime.hour, initialMinute = reminderTime.minute)
+        val last = reminderTimes.lastOrNull() ?: LocalTime.of(9, 0)
+        val pickerState = rememberTimePickerState(initialHour = last.hour, initialMinute = last.minute)
         AlertDialog(
             onDismissRequest = { showReminderTimePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    reminderTime = LocalTime.of(pickerState.hour, pickerState.minute)
+                    val newTime = LocalTime.of(pickerState.hour, pickerState.minute)
+                    if (newTime !in reminderTimes) {
+                        reminderTimes = (reminderTimes + newTime).sorted()
+                    }
                     showReminderTimePicker = false
-                }) { Text("Set") }
+                }) { Text("Add") }
             },
             dismissButton = { TextButton(onClick = { showReminderTimePicker = false }) { Text("Cancel") } },
             text = { TimePicker(state = pickerState) }

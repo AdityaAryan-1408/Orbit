@@ -1,0 +1,700 @@
+package com.orbit.app.feature.workouts
+
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DirectionsBike
+import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.SportsBasketball
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.orbit.app.core.database.WorkoutEntity
+import com.orbit.app.core.database.WorkoutType
+import com.orbit.app.core.designsystem.components.GlassCard
+import com.orbit.app.core.designsystem.components.GlassChip
+import com.orbit.app.core.designsystem.theme.LocalOrbitColors
+import com.orbit.app.core.workouts.WorkoutStreakStats
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun WorkoutsScreen(
+    workouts: List<WorkoutEntity>,
+    stats: WorkoutStreakStats,
+    onLogWorkout: (
+        type: WorkoutType,
+        title: String,
+        durationMinutes: Int,
+        distanceKm: Double?,
+        calories: Int?,
+        notes: String,
+        imagePaths: List<String>
+    ) -> Unit,
+    onDeleteWorkout: (WorkoutEntity) -> Unit,
+    onImportImage: suspend (android.net.Uri) -> String?,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalOrbitColors.current
+    var showAddSheet by remember { mutableStateOf(false) }
+    var initialType by remember { mutableStateOf(WorkoutType.WALKING) }
+    var previewImagePath by remember { mutableStateOf<String?>(null) }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Workouts",
+                        style = MaterialTheme.typography.displayMedium,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = if (stats.workedOutToday) "Active today • Streak safe" else "Log today to keep your streak",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+                Button(
+                    onClick = {
+                        initialType = WorkoutType.WALKING
+                        showAddSheet = true
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent
+                    )
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" Log", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
+        // Streak Hero Card
+        item {
+            GlassCard {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accentContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocalFireDepartment,
+                                    contentDescription = null,
+                                    tint = colors.accentText,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "${stats.currentStreakDays}-Day Streak",
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "Best: ${stats.longestStreakDays} days • ${stats.totalWorkouts} total workouts",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        }
+                    }
+
+                    // Mon - Sun weekly pills
+                    val dayLabels = listOf("M", "T", "W", "T", "F", "S", "S")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        dayLabels.forEachIndexed { index, label ->
+                            val active = stats.weeklyActiveDays.getOrElse(index) { false }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) colors.accent else colors.glassTint),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (active) colors.onAccent else colors.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        WorkoutStatPill(
+                            label = "Minutes",
+                            value = "${stats.totalMinutes}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        WorkoutStatPill(
+                            label = "Distance",
+                            value = String.format(Locale.US, "%.1f km", stats.totalDistanceKm),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Quick Log Chips
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    WorkoutType.WALKING,
+                    WorkoutType.JOGGING,
+                    WorkoutType.RUNNING,
+                    WorkoutType.GYM,
+                    WorkoutType.CYCLING
+                ).forEach { type ->
+                    GlassChip(
+                        selected = false,
+                        onClick = {
+                            initialType = type
+                            showAddSheet = true
+                        }
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = type.icon(),
+                                contentDescription = null,
+                                tint = colors.accentText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text("+ ${type.label}", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (workouts.isEmpty()) {
+            item {
+                GlassCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "No workouts logged yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "Tap Log or pick an activity above after your walk, jog, or gym session to start building your streak.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+            }
+        } else {
+            items(workouts, key = { it.id }) { workout ->
+                WorkoutHistoryCard(
+                    workout = workout,
+                    onImageClick = { previewImagePath = it },
+                    onDelete = { onDeleteWorkout(workout) }
+                )
+            }
+        }
+    }
+
+    if (showAddSheet) {
+        AddWorkoutSheet(
+            initialType = initialType,
+            onDismiss = { showAddSheet = false },
+            onImportImage = onImportImage,
+            onSave = { type, title, duration, distance, calories, notes, images ->
+                onLogWorkout(type, title, duration, distance, calories, notes, images)
+                showAddSheet = false
+            }
+        )
+    }
+
+    if (previewImagePath != null) {
+        Dialog(onDismissRequest = { previewImagePath = null }) {
+            val bmp by produceState<ImageBitmap?>(initialValue = null, previewImagePath) {
+                value = loadBitmap(previewImagePath!!)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.surfaceBase)
+                    .padding(8.dp)
+            ) {
+                bmp?.let {
+                    Image(
+                        bitmap = it,
+                        contentDescription = "Workout photo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(380.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    )
+                }
+                IconButton(
+                    onClick = { previewImagePath = null },
+                    modifier = Modifier.align(Alignment.TopEnd)
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.textPrimary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkoutStatPill(label: String, value: String, modifier: Modifier = Modifier) {
+    val colors = LocalOrbitColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.glassTint)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+    }
+}
+
+@Composable
+private fun WorkoutHistoryCard(
+    workout: WorkoutEntity,
+    onImageClick: (String) -> Unit,
+    onDelete: () -> Unit
+) {
+    val colors = LocalOrbitColors.current
+    val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
+    val dateLabel = remember(workout.dateEpochDay) {
+        LocalDate.ofEpochDay(workout.dateEpochDay).format(dateFmt)
+    }
+
+    GlassCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(colors.accentContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = workout.type.icon(),
+                            contentDescription = null,
+                            tint = colors.accentText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = workout.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val meta = buildString {
+                            append(dateLabel)
+                            append(" • ${workout.durationMinutes} min")
+                            workout.distanceKm?.let {
+                                append(" • ${String.format(Locale.US, "%.2f km", it)}")
+                            }
+                            workout.calories?.let {
+                                append(" • $it kcal")
+                            }
+                        }
+                        Text(meta, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    }
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete Workout",
+                        tint = colors.textSecondary
+                    )
+                }
+            }
+
+            if (workout.notes.isNotBlank()) {
+                Text(
+                    text = workout.notes,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+            }
+
+            if (workout.imagePaths.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    workout.imagePaths.forEach { path ->
+                        val bmp by produceState<ImageBitmap?>(initialValue = null, path) {
+                            value = loadBitmap(path, maxSample = 4)
+                        }
+                        bmp?.let {
+                            Image(
+                                bitmap = it,
+                                contentDescription = "Workout photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onImageClick(path) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddWorkoutSheet(
+    initialType: WorkoutType,
+    onDismiss: () -> Unit,
+    onImportImage: suspend (android.net.Uri) -> String?,
+    onSave: (
+        type: WorkoutType,
+        title: String,
+        durationMinutes: Int,
+        distanceKm: Double?,
+        calories: Int?,
+        notes: String,
+        imagePaths: List<String>
+    ) -> Unit
+) {
+    val colors = LocalOrbitColors.current
+    val scope = rememberCoroutineScope()
+    var type by remember { mutableStateOf(initialType) }
+    var title by remember { mutableStateOf("") }
+    var durationText by remember { mutableStateOf("30") }
+    var distanceText by remember { mutableStateOf("") }
+    var caloriesText by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var imagePaths by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(4)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val imported = uris.mapNotNull { onImportImage(it) }
+                imagePaths = (imagePaths + imported).distinct()
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceBase,
+        contentColor = colors.textPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("Log Workout", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WorkoutType.entries.forEach { entry ->
+                    GlassChip(
+                        selected = type == entry,
+                        onClick = { type = entry }
+                    ) {
+                        Text(
+                            text = entry.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (type == entry) colors.accentText else colors.textPrimary
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Title (optional, defaults to ${type.label})") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text("Duration (minutes)", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(15, 30, 45, 60, 90).forEach { mins ->
+                    GlassChip(
+                        selected = durationText == mins.toString(),
+                        onClick = { durationText = mins.toString() }
+                    ) {
+                        Text("${mins}m", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = durationText,
+                    onValueChange = { durationText = it.filter(Char::isDigit).take(4) },
+                    label = { Text("Minutes") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = distanceText,
+                    onValueChange = { distanceText = it.filter { c -> c.isDigit() || c == '.' }.take(6) },
+                    label = { Text("Distance (km)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            OutlinedTextField(
+                value = caloriesText,
+                onValueChange = { caloriesText = it.filter(Char::isDigit).take(5) },
+                label = { Text("Calories (optional)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Notes (how did it feel?)") },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedButton(
+                onClick = {
+                    imagePicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("  Add Photos (${imagePaths.size})")
+            }
+
+            if (imagePaths.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    imagePaths.forEach { path ->
+                        val bmp by produceState<ImageBitmap?>(initialValue = null, path) {
+                            value = loadBitmap(path, maxSample = 4)
+                        }
+                        Box {
+                            bmp?.let {
+                                Image(
+                                    bitmap = it,
+                                    contentDescription = "Selected photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(68.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Remove photo",
+                                tint = colors.onAccent,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(2.dp)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accent)
+                                    .clickable { imagePaths = imagePaths - path }
+                            )
+                        }
+                    }
+                }
+            }
+
+            val mins = durationText.toIntOrNull() ?: 0
+            Button(
+                onClick = {
+                    onSave(
+                        type,
+                        title.ifBlank { type.label },
+                        mins.coerceAtLeast(1),
+                        distanceText.toDoubleOrNull(),
+                        caloriesText.toIntOrNull(),
+                        notes,
+                        imagePaths
+                    )
+                },
+                enabled = mins > 0,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                Text("Save Workout")
+            }
+        }
+    }
+}
+
+private fun WorkoutType.icon(): ImageVector = when (this) {
+    WorkoutType.WALKING -> Icons.Rounded.DirectionsWalk
+    WorkoutType.JOGGING, WorkoutType.RUNNING -> Icons.Rounded.DirectionsRun
+    WorkoutType.CYCLING -> Icons.Rounded.DirectionsBike
+    WorkoutType.GYM -> Icons.Rounded.FitnessCenter
+    WorkoutType.YOGA -> Icons.Rounded.SelfImprovement
+    WorkoutType.SPORTS -> Icons.Rounded.SportsBasketball
+    WorkoutType.OTHER -> Icons.Rounded.FitnessCenter
+}
+
+private suspend fun loadBitmap(path: String, maxSample: Int = 1): ImageBitmap? = withContext(Dispatchers.IO) {
+    runCatching {
+        val file = File(path)
+        if (!file.exists()) return@runCatching null
+        val opts = BitmapFactory.Options().apply { inSampleSize = maxSample }
+        BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+    }.getOrNull()
+}

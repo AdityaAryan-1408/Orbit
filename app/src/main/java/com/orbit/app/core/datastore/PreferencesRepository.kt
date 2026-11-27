@@ -71,7 +71,7 @@ class PreferencesRepository @Inject constructor(
                 reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false,
                 notificationRetentionDays = prefs[Keys.NOTIFICATION_RETENTION_DAYS] ?: 7,
                 captureAllNotifications = prefs[Keys.CAPTURE_ALL_NOTIFICATIONS] ?: false,
-                briefPeriodHours = prefs[Keys.BRIEF_PERIOD_HOURS] ?: 12,
+                briefPeriodHours = prefs[Keys.BRIEF_PERIOD_HOURS] ?: 24,
                 aiCloudEnabled = prefs[Keys.AI_CLOUD_ENABLED] ?: false,
                 hasGroqApiKey = !prefs[Keys.ENCRYPTED_GROQ_API_KEY].isNullOrBlank(),
                 userName = prefs[Keys.USER_NAME] ?: "Aditya",

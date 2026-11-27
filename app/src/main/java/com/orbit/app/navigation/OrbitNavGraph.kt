@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,15 +44,19 @@ import com.orbit.app.feature.reminders.QuickAddReminderSheet
 import com.orbit.app.feature.reminders.ReliabilityCheckSheet
 import com.orbit.app.feature.settings.SettingsScreen
 import com.orbit.app.feature.settings.SettingsViewModel
+import com.orbit.app.core.workouts.WorkoutRepository
 import com.orbit.app.feature.today.CalendarMonthSheet
 import com.orbit.app.feature.today.TodayScreen
 import com.orbit.app.feature.today.TodayViewModel
+import com.orbit.app.feature.workouts.WorkoutsScreen
+import com.orbit.app.feature.workouts.WorkoutsViewModel
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.serialization.Serializable
 
 sealed interface OrbitRoute {
     @Serializable data object Today : OrbitRoute
     @Serializable data object Focus : OrbitRoute
+    @Serializable data object Workouts : OrbitRoute
     @Serializable data object Activity : OrbitRoute
     @Serializable data object Settings : OrbitRoute
     @Serializable data object Inbox : OrbitRoute
@@ -59,16 +65,19 @@ sealed interface OrbitRoute {
 private fun NavDestination?.tabIndex(): Int = when {
     this?.hasRoute<OrbitRoute.Today>() == true -> 0
     this?.hasRoute<OrbitRoute.Focus>() == true -> 1
-    this?.hasRoute<OrbitRoute.Activity>() == true -> 2
-    this?.hasRoute<OrbitRoute.Settings>() == true -> 3
-    this?.hasRoute<OrbitRoute.Inbox>() == true -> 4
+    this?.hasRoute<OrbitRoute.Workouts>() == true -> 2
+    this?.hasRoute<OrbitRoute.Activity>() == true -> 3
+    this?.hasRoute<OrbitRoute.Settings>() == true -> 4
+    this?.hasRoute<OrbitRoute.Inbox>() == true -> 5
     else -> 0
 }
 
 @Composable
 fun OrbitRootScaffold(
     settings: AppearanceSettings,
-    settingsViewModel: SettingsViewModel
+    settingsViewModel: SettingsViewModel,
+    pendingRoute: String? = null,
+    onConsumePendingRoute: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -102,6 +111,7 @@ fun OrbitRootScaffold(
         listOf<OrbitNavItem<OrbitRoute>>(
             OrbitNavItem(OrbitRoute.Today, "Today", Icons.Rounded.Home),
             OrbitNavItem(OrbitRoute.Focus, "Focus", Icons.Rounded.Timer),
+            OrbitNavItem(OrbitRoute.Workouts, "Workouts", Icons.Rounded.DirectionsRun),
             OrbitNavItem(OrbitRoute.Activity, "Activity", Icons.Rounded.BarChart),
             OrbitNavItem(OrbitRoute.Settings, "Settings", Icons.Rounded.Settings)
         )
@@ -109,9 +119,28 @@ fun OrbitRootScaffold(
 
     val currentTab: OrbitRoute = when {
         currentDestination?.hasRoute<OrbitRoute.Focus>() == true -> OrbitRoute.Focus
+        currentDestination?.hasRoute<OrbitRoute.Workouts>() == true -> OrbitRoute.Workouts
         currentDestination?.hasRoute<OrbitRoute.Activity>() == true -> OrbitRoute.Activity
         currentDestination?.hasRoute<OrbitRoute.Settings>() == true -> OrbitRoute.Settings
         else -> OrbitRoute.Today
+    }
+
+    LaunchedEffect(pendingRoute) {
+        when (pendingRoute) {
+            WorkoutRepository.ROUTE_DAILY_BRIEF -> {
+                todayViewModel.loadSavedBriefSummary()
+                showDailyBrief = true
+                onConsumePendingRoute()
+            }
+            WorkoutRepository.ROUTE_WORKOUTS -> {
+                navController.navigate(OrbitRoute.Workouts) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                onConsumePendingRoute()
+            }
+        }
     }
 
     OrbitBackdrop {
@@ -182,6 +211,20 @@ fun OrbitRootScaffold(
                 }
                 composable<OrbitRoute.Focus> {
                     FocusScreen(viewModel = focusViewModel)
+                }
+                composable<OrbitRoute.Workouts> {
+                    val workoutsViewModel: WorkoutsViewModel = hiltViewModel()
+                    val workouts by workoutsViewModel.workouts.collectAsStateWithLifecycle()
+                    val stats by workoutsViewModel.stats.collectAsStateWithLifecycle()
+                    WorkoutsScreen(
+                        workouts = workouts,
+                        stats = stats,
+                        onLogWorkout = { type, title, duration, distance, calories, notes, images ->
+                            workoutsViewModel.logWorkout(type, title, duration, distance, calories, notes, images)
+                        },
+                        onDeleteWorkout = workoutsViewModel::deleteWorkout,
+                        onImportImage = workoutsViewModel::importImage
+                    )
                 }
                 composable<OrbitRoute.Activity> {
                     val activityViewModel: ActivityViewModel = hiltViewModel()
@@ -264,7 +307,7 @@ fun OrbitRootScaffold(
             newsState = newsState,
             aiLoading = aiLoading,
             aiResponse = aiResponse,
-            onRefreshFeeds = todayViewModel::refreshBriefFeeds,
+            onRefreshFeeds = { todayViewModel.refreshBriefFeeds(forceRefresh = false) },
             onWeatherEnabledChange = todayViewModel::setBriefWeatherEnabled,
             onNewsEnabledChange = todayViewModel::setBriefNewsEnabled,
             onNewsCountChange = todayViewModel::setBriefNewsCount,

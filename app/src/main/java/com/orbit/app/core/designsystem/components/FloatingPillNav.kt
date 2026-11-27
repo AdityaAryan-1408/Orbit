@@ -94,7 +94,7 @@ fun <T> FloatingPillNav(
                                 role = Role.Tab,
                                 onClick = { onSelect(item.route) }
                             )
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {

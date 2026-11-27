@@ -14,6 +14,7 @@ import javax.inject.Inject
 class BootReceiver : BroadcastReceiver() {
 
     @Inject lateinit var reminderRepository: ReminderRepository
+    @Inject lateinit var scheduledNotifier: OrbitScheduledNotifier
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
@@ -24,6 +25,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 OrbitNotificationChannels.ensureChannels(context)
                 reminderRepository.rescheduleAllEnabled()
+                scheduledNotifier.scheduleAll()
             } finally {
                 pendingResult.finish()
             }

@@ -55,6 +55,13 @@ class OrbitTypeConverters {
     @TypeConverter
     fun toFocusSessionStatus(value: String): FocusSessionStatus =
         runCatching { FocusSessionStatus.valueOf(value) }.getOrDefault(FocusSessionStatus.COMPLETED)
+
+    @TypeConverter
+    fun fromWorkoutType(value: WorkoutType): String = value.name
+
+    @TypeConverter
+    fun toWorkoutType(value: String): WorkoutType =
+        runCatching { WorkoutType.valueOf(value) }.getOrDefault(WorkoutType.OTHER)
 }
 
 @Database(
@@ -66,9 +73,10 @@ class OrbitTypeConverters {
         HabitEntity::class,
         HabitLogEntity::class,
         TaskEntity::class,
-        FocusSessionEntity::class
+        FocusSessionEntity::class,
+        WorkoutEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(OrbitTypeConverters::class)
@@ -79,4 +87,5 @@ abstract class OrbitDatabase : RoomDatabase() {
     abstract fun habitDao(): HabitDao
     abstract fun taskDao(): TaskDao
     abstract fun focusDao(): FocusDao
+    abstract fun workoutDao(): WorkoutDao
 }

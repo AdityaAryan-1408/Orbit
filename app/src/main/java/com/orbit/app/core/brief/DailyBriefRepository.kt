@@ -89,7 +89,7 @@ class DailyBriefRepository @Inject constructor(
         }
     }
 
-    suspend fun buildSnapshot(periodHours: Int = 12): DailyBriefSnapshot {
+    suspend fun buildSnapshot(periodHours: Int = 24): DailyBriefSnapshot {
         val now = System.currentTimeMillis()
         val since = now - periodHours * 3_600_000L
         val notifications = notificationDao.getSince(since)
