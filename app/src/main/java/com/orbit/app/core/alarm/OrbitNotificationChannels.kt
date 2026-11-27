@@ -11,6 +11,7 @@ object OrbitNotificationChannels {
     const val CHANNEL_ALARMS = "orbit_alarms"
     const val CHANNEL_DAILY_BRIEF = "orbit_daily_brief"
     const val CHANNEL_WORKOUTS = "orbit_workouts"
+    const val CHANNEL_FOCUS_LIVE = "orbit_focus_live"
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -59,9 +60,20 @@ object OrbitNotificationChannels {
             description = "Workout streak milestones and streak-at-risk reminders"
         }
 
+        val focusLiveChannel = NotificationChannel(
+            CHANNEL_FOCUS_LIVE,
+            "Focus Live Timer",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Live countdown for active Focus sessions"
+            setSound(null, null)
+            enableVibration(false)
+        }
+
         manager.createNotificationChannel(reminderChannel)
         manager.createNotificationChannel(alarmChannel)
         manager.createNotificationChannel(dailyBriefChannel)
         manager.createNotificationChannel(workoutsChannel)
+        manager.createNotificationChannel(focusLiveChannel)
     }
 }

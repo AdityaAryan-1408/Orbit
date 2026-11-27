@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.orbit.app.core.database.FocusSessionEntity
 import com.orbit.app.core.database.FocusSessionStatus
 import com.orbit.app.core.datastore.PreferencesRepository
+import com.orbit.app.core.focus.FocusControlCommand
+import com.orbit.app.core.focus.FocusLiveUpdateManager
 import com.orbit.app.core.focus.FocusRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -42,7 +44,8 @@ data class FocusUiState(
 @HiltViewModel
 class FocusViewModel @Inject constructor(
     private val focusRepository: FocusRepository,
-    private val preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository,
+    private val liveUpdateManager: FocusLiveUpdateManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FocusUiState())
@@ -89,6 +92,56 @@ class FocusViewModel @Inject constructor(
 
     init {
         restoreActiveSession()
+        observeNotificationCommands()
+    }
+
+    private fun observeNotificationCommands() {
+        viewModelScope.launch {
+            focusRepository.controlCommands.collect { cmd ->
+                when (cmd) {
+                    FocusControlCommand.PAUSE -> {
+                        tickerJob?.cancel()
+                        val active = focusRepository.getActiveSession()
+                        _uiState.update {
+                            it.copy(
+                                isRunning = false,
+                                isPaused = true,
+                                activeSession = active ?: it.activeSession
+                            )
+                        }
+                    }
+                    FocusControlCommand.RESUME -> {
+                        val active = focusRepository.getActiveSession()
+                        if (active != null) {
+                            val remaining = (active.plannedDurationSeconds - active.elapsedSeconds).coerceAtLeast(1)
+                            _uiState.update {
+                                it.copy(
+                                    isRunning = true,
+                                    isPaused = false,
+                                    remainingSeconds = remaining,
+                                    activeSession = active
+                                )
+                            }
+                            startTicker()
+                        }
+                    }
+                    FocusControlCommand.STOP, FocusControlCommand.COMPLETE -> {
+                        tickerJob?.cancel()
+                        awayGraceJob?.cancel()
+                        leftAppAtEpochMs = null
+                        _uiState.update {
+                            it.copy(
+                                isRunning = false,
+                                isPaused = false,
+                                remainingSeconds = it.plannedSeconds,
+                                activeSession = null,
+                                showAbandonConfirm = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun restoreActiveSession() {
@@ -120,6 +173,15 @@ class FocusViewModel @Inject constructor(
                             )
                         }
                         startTicker()
+                        val accent = preferencesRepository.appearanceSettings.first().effectiveSeedArgb
+                        liveUpdateManager.scheduleEndAlarm(remaining, active.label)
+                        liveUpdateManager.showOrUpdate(
+                            label = active.label,
+                            remainingSeconds = remaining,
+                            plannedSeconds = active.plannedDurationSeconds,
+                            isPaused = false,
+                            accentColorArgb = accent
+                        )
                     }
                 }
                 FocusSessionStatus.PAUSED -> {
@@ -219,6 +281,7 @@ class FocusViewModel @Inject constructor(
         val state = _uiState.value
         viewModelScope.launch {
             val session = focusRepository.startSession(state.selectedLabel, state.plannedSeconds)
+            val accent = preferencesRepository.appearanceSettings.first().effectiveSeedArgb
             _uiState.update {
                 it.copy(
                     isRunning = true,
@@ -227,6 +290,15 @@ class FocusViewModel @Inject constructor(
                     activeSession = session
                 )
             }
+            liveUpdateManager.resetDismissedFlag()
+            liveUpdateManager.scheduleEndAlarm(state.plannedSeconds, state.selectedLabel)
+            liveUpdateManager.showOrUpdate(
+                label = state.selectedLabel,
+                remainingSeconds = state.plannedSeconds,
+                plannedSeconds = state.plannedSeconds,
+                isPaused = false,
+                accentColorArgb = accent
+            )
             startTicker()
         }
     }
@@ -240,14 +312,36 @@ class FocusViewModel @Inject constructor(
             val updated = active.copy(elapsedSeconds = elapsed, status = FocusSessionStatus.PAUSED)
             focusRepository.updateSession(updated)
             _uiState.update { it.copy(isRunning = false, isPaused = true, activeSession = updated) }
+            val accent = preferencesRepository.appearanceSettings.first().effectiveSeedArgb
+            liveUpdateManager.cancelEndAlarm()
+            liveUpdateManager.showOrUpdate(
+                label = state.selectedLabel,
+                remainingSeconds = state.remainingSeconds,
+                plannedSeconds = state.plannedSeconds,
+                isPaused = true,
+                accentColorArgb = accent
+            )
         }
     }
 
     private fun resumeSession(active: FocusSessionEntity) {
         viewModelScope.launch {
-            val updated = active.copy(status = FocusSessionStatus.RUNNING)
+            val state = _uiState.value
+            val elapsed = (state.plannedSeconds - state.remainingSeconds).coerceAtLeast(0)
+            val adjustedStart = System.currentTimeMillis() - elapsed * 1000L
+            val updated = active.copy(status = FocusSessionStatus.RUNNING, startedAtEpochMs = adjustedStart)
             focusRepository.updateSession(updated)
             _uiState.update { it.copy(isRunning = true, isPaused = false, activeSession = updated) }
+            val accent = preferencesRepository.appearanceSettings.first().effectiveSeedArgb
+            liveUpdateManager.resetDismissedFlag()
+            liveUpdateManager.scheduleEndAlarm(state.remainingSeconds, state.selectedLabel)
+            liveUpdateManager.showOrUpdate(
+                label = state.selectedLabel,
+                remainingSeconds = state.remainingSeconds,
+                plannedSeconds = state.plannedSeconds,
+                isPaused = false,
+                accentColorArgb = accent
+            )
             startTicker()
         }
     }

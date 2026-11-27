@@ -16,7 +16,8 @@ data class ReliabilityStatus(
     val notificationsGranted: Boolean,
     val exactAlarmsGranted: Boolean,
     val fullScreenIntentGranted: Boolean,
-    val batteryOptimizationIgnored: Boolean
+    val batteryOptimizationIgnored: Boolean,
+    val promotedNotificationsGranted: Boolean = true
 ) {
     val allOptimal: Boolean
         get() = notificationsGranted &&
@@ -53,13 +54,30 @@ object ReliabilityChecker {
         val batteryOptimizationIgnored =
             powerManager.isIgnoringBatteryOptimizations(context.packageName)
 
+        val promotedNotificationsGranted =
+            if (Build.VERSION.SDK_INT >= 36) {
+                runCatching { notificationManager.canPostPromotedNotifications() }.getOrDefault(false)
+            } else {
+                true
+            }
+
         return ReliabilityStatus(
             notificationsGranted = notificationsGranted,
             exactAlarmsGranted = exactAlarmsGranted,
             fullScreenIntentGranted = fullScreenIntentGranted,
-            batteryOptimizationIgnored = batteryOptimizationIgnored
+            batteryOptimizationIgnored = batteryOptimizationIgnored,
+            promotedNotificationsGranted = promotedNotificationsGranted
         )
     }
+
+    fun promotedNotificationsSettingsIntent(context: Context): Intent =
+        if (Build.VERSION.SDK_INT >= 36) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+        } else {
+            appDetailsIntent(context)
+        }
 
     fun exactAlarmSettingsIntent(context: Context): Intent =
         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {

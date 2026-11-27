@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -59,6 +60,10 @@
 
         <receiver
             android:name=".core.alarm.ScheduledTasksReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".core.focus.FocusLiveUpdateReceiver"
             android:exported="false" />
 
         <receiver

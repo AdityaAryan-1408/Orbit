@@ -134,6 +134,21 @@ fun ReliabilityCheckSheet(
                 }
             )
 
+            if (Build.VERSION.SDK_INT >= 36) {
+                CheckRow(
+                    title = "Live Updates (Android 16+)",
+                    subtitle = if (status.promotedNotificationsGranted) {
+                        "Promoted status bar chips enabled"
+                    } else {
+                        "Allow Live Updates for Focus countdown chips"
+                    },
+                    granted = status.promotedNotificationsGranted,
+                    onFix = {
+                        context.startActivity(ReliabilityChecker.promotedNotificationsSettingsIntent(context))
+                    }
+                )
+            }
+
             Text(
                 text = "Tip: On Samsung, Xiaomi, Oppo, or Vivo devices, also ensure Auto-Start / Background activity is allowed.",
                 style = MaterialTheme.typography.labelMedium,

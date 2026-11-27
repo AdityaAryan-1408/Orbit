@@ -44,6 +44,7 @@ import com.orbit.app.feature.reminders.QuickAddReminderSheet
 import com.orbit.app.feature.reminders.ReliabilityCheckSheet
 import com.orbit.app.feature.settings.SettingsScreen
 import com.orbit.app.feature.settings.SettingsViewModel
+import com.orbit.app.core.focus.FocusLiveUpdateManager
 import com.orbit.app.core.workouts.WorkoutRepository
 import com.orbit.app.feature.today.CalendarMonthSheet
 import com.orbit.app.feature.today.TodayScreen
@@ -134,6 +135,14 @@ fun OrbitRootScaffold(
             }
             WorkoutRepository.ROUTE_WORKOUTS -> {
                 navController.navigate(OrbitRoute.Workouts) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                onConsumePendingRoute()
+            }
+            FocusLiveUpdateManager.ROUTE_FOCUS -> {
+                navController.navigate(OrbitRoute.Focus) {
                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
                     restoreState = true

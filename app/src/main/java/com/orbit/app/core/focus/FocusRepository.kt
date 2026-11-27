@@ -25,14 +25,31 @@ import com.orbit.app.core.database.FocusSessionEntity
 import com.orbit.app.core.database.FocusSessionStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import javax.inject.Inject
 import javax.inject.Singleton
+
+enum class FocusControlCommand {
+    PAUSE,
+    RESUME,
+    STOP,
+    COMPLETE
+}
 
 @Singleton
 class FocusRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val focusDao: FocusDao
 ) {
+    private val _controlCommands = MutableSharedFlow<FocusControlCommand>(extraBufferCapacity = 8)
+    val controlCommands: SharedFlow<FocusControlCommand> = _controlCommands.asSharedFlow()
+
+    fun emitControlCommand(command: FocusControlCommand) {
+        _controlCommands.tryEmit(command)
+    }
+
     val history: Flow<List<FocusSessionEntity>> = focusDao.observeHistory()
 
     suspend fun getActiveSession(): FocusSessionEntity? = focusDao.getActiveSession()
