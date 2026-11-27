@@ -359,6 +359,17 @@ class FocusViewModel @Inject constructor(
                     break
                 } else {
                     _uiState.update { it.copy(remainingSeconds = nextRemaining) }
+                    val elapsed = (current.plannedSeconds - nextRemaining).coerceAtLeast(0)
+                    if (elapsed % 5 == 0) {
+                        val accent = preferencesRepository.appearanceSettings.first().effectiveSeedArgb
+                        liveUpdateManager.showOrUpdate(
+                            label = current.selectedLabel,
+                            remainingSeconds = nextRemaining,
+                            plannedSeconds = current.plannedSeconds,
+                            isPaused = false,
+                            accentColorArgb = accent
+                        )
+                    }
                 }
             }
         }

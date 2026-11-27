@@ -109,11 +109,13 @@ class FocusLiveUpdateManager @Inject constructor(
         )
 
         val primaryActionLabel = if (isPaused) "Resume" else "Pause"
-        val title = if (isPaused) "Focus Paused • $label" else "Focusing • $label"
+        val title = if (isPaused) "$label • Paused" else label
         val bodyText = if (isPaused) {
             "${formatMmSs(safeRemaining)} remaining"
         } else {
-            "${safePlanned / 60}m session in progress"
+            val totalMins = (safePlanned / 60).coerceAtLeast(1)
+            val pct = ((elapsed * 100f) / safePlanned).toInt().coerceIn(0, 100)
+            "${totalMins}m focus session • $pct%"
         }
 
         val notification = if (Build.VERSION.SDK_INT >= 36) {
@@ -198,8 +200,20 @@ class FocusLiveUpdateManager @Inject constructor(
             stopIntent
         ).build()
 
+        val progressStyle = Notification.ProgressStyle()
+            .setStyledByProgress(true)
+            .setProgress(elapsedSeconds.coerceAtLeast(1))
+            .addProgressSegment(
+                Notification.ProgressStyle.Segment(plannedSeconds.coerceAtLeast(1))
+                    .setColor(accentColorArgb.toInt())
+            )
+            .setProgressTrackerIcon(
+                Icon.createWithResource(context, R.drawable.ic_orbit_planet)
+            )
+
         val builder = Notification.Builder(context, OrbitNotificationChannels.CHANNEL_FOCUS_LIVE)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSubText("Focus")
             .setContentTitle(title)
             .setContentText(bodyText)
             .setColor(accentColorArgb.toInt())
@@ -209,7 +223,7 @@ class FocusLiveUpdateManager @Inject constructor(
             .setDeleteIntent(deleteIntent)
             .addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
             .setShortCriticalText(shortChipText)
-            .setProgress(plannedSeconds, elapsedSeconds, false)
+            .setStyle(progressStyle)
             .addAction(primaryAction)
             .addAction(stopAction)
 
