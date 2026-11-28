@@ -41,6 +41,12 @@ class InboxViewModel @Inject constructor(
     val searchQuery = MutableStateFlow("")
     val selectedFilter = MutableStateFlow(InboxFilter.ALL)
 
+    init {
+        viewModelScope.launch {
+            notificationRepository.pruneExpired()
+        }
+    }
+
     private val _expandedPackages = MutableStateFlow<Set<String>>(emptySet())
     val expandedPackages: StateFlow<Set<String>> = _expandedPackages.asStateFlow()
 

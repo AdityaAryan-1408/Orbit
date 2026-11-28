@@ -11,30 +11,44 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.orbit.app.core.ai.OrbitAiResponse
 import com.orbit.app.core.designsystem.components.GlassCard
 import com.orbit.app.core.designsystem.components.GlassChip
+import com.orbit.app.core.designsystem.components.OrbitMarkdownText
 import com.orbit.app.core.designsystem.components.ProgressRing
 import com.orbit.app.core.designsystem.theme.LocalOrbitColors
 import com.orbit.app.core.planner.ActivitySummary
 import com.orbit.app.core.planner.ActivityTimeframe
+import java.time.LocalDate
 
 @Composable
 fun ActivityScreen(
     summary: ActivitySummary,
     timeframe: ActivityTimeframe,
     onTimeframeChange: (ActivityTimeframe) -> Unit,
+    heatmapLevels: List<Pair<LocalDate, Int>> = emptyList(),
+    weeklyReview: OrbitAiResponse? = null,
+    reviewLoading: Boolean = false,
+    onGenerateWeeklyReview: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalOrbitColors.current
@@ -357,6 +371,100 @@ fun ActivityScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // 12-Week Activity Heatmap
+        if (heatmapLevels.isNotEmpty()) {
+            item {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "12-Week Activity Heatmap",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Focus + Workouts",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary
+                            )
+                        }
+                        val weeks = heatmapLevels.chunked(7)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            weeks.forEach { week ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    week.forEach { (_, level) ->
+                                        val cellColor = when (level) {
+                                            0 -> colors.glassTint
+                                            1 -> colors.accent.copy(alpha = 0.35f)
+                                            2 -> colors.accent.copy(alpha = 0.68f)
+                                            else -> colors.accent
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(cellColor)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Weekly AI Review & Insights
+        item {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Weekly AI Review",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Personalized insights across habits, focus, and workouts",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+
+                    if (weeklyReview != null) {
+                        OrbitMarkdownText(markdown = weeklyReview.answer)
+                    }
+
+                    OutlinedButton(
+                        onClick = onGenerateWeeklyReview,
+                        enabled = !reviewLoading,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (reviewLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Text(if (reviewLoading) "  Generating review..." else "  Generate Weekly Review")
                     }
                 }
             }

@@ -21,7 +21,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -40,10 +43,18 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
                 OrbitNotificationChannels.ensureChannels(context)
                 when (action) {
                     ACTION_MORNING_BRIEF -> {
+                        val zone = ZoneId.systemDefault()
+                        val sinceTenPm = ZonedDateTime.of(
+                            LocalDate.now(zone).minusDays(1),
+                            LocalTime.of(22, 0),
+                            zone
+                        ).toInstant().toEpochMilli()
                         handleDailyBrief(
                             context = context,
                             isMorning = true,
-                            prompt = "Give me a crisp morning briefing: today's top priorities, upcoming reminders, pending tasks, and unread important notifications."
+                            sinceEpochMs = sinceTenPm,
+                            periodHoursLabel = 10,
+                            prompt = "Give me a crisp 8 AM morning briefing summarizing notifications received overnight since 10 PM last night, plus today's priorities and upcoming reminders."
                         )
                         scheduledNotifier.scheduleDailyTask(
                             ACTION_MORNING_BRIEF,
@@ -52,10 +63,18 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
                         )
                     }
                     ACTION_NIGHT_BRIEF -> {
+                        val zone = ZoneId.systemDefault()
+                        val sinceEightAm = ZonedDateTime.of(
+                            LocalDate.now(zone),
+                            LocalTime.of(8, 0),
+                            zone
+                        ).toInstant().toEpochMilli()
                         handleDailyBrief(
                             context = context,
                             isMorning = false,
-                            prompt = "Give me a concise 10 PM evening wrap-up: what's still pending today, unread notifications from the last 24 hours, and what's coming up tomorrow morning."
+                            sinceEpochMs = sinceEightAm,
+                            periodHoursLabel = 14,
+                            prompt = "Give me a concise 10 PM evening wrap-up summarizing notifications received today since 8 AM, plus pending tasks and tomorrow morning's upcoming reminders."
                         )
                         scheduledNotifier.scheduleDailyTask(
                             ACTION_NIGHT_BRIEF,
@@ -78,8 +97,18 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun handleDailyBrief(context: Context, isMorning: Boolean, prompt: String) {
-        val response = orbitAiRepository.ask(prompt)
+    private suspend fun handleDailyBrief(
+        context: Context,
+        isMorning: Boolean,
+        sinceEpochMs: Long,
+        periodHoursLabel: Int,
+        prompt: String
+    ) {
+        val response = orbitAiRepository.ask(
+            prompt = prompt,
+            sinceEpochMs = sinceEpochMs,
+            periodHoursLabel = periodHoursLabel
+        )
         val now = System.currentTimeMillis()
         appMetadataDao.upsert(AppMetadataEntity(KEY_BRIEF_SUMMARY, response.answer, now))
         appMetadataDao.upsert(AppMetadataEntity(KEY_BRIEF_PROVIDER, response.source.name, now))

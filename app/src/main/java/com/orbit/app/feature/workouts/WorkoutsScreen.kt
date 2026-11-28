@@ -37,8 +37,11 @@ import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.SportsBasketball
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +53,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -86,6 +90,11 @@ import java.util.Locale
 fun WorkoutsScreen(
     workouts: List<WorkoutEntity>,
     stats: WorkoutStreakStats,
+    liveState: LiveWorkoutState,
+    onStartLiveWorkout: (WorkoutType) -> Unit,
+    onToggleLivePause: () -> Unit,
+    onFinishLiveWorkout: () -> Unit,
+    onConsumeFinishedDraft: () -> Unit,
     onLogWorkout: (
         type: WorkoutType,
         title: String,
@@ -102,7 +111,20 @@ fun WorkoutsScreen(
     val colors = LocalOrbitColors.current
     var showAddSheet by remember { mutableStateOf(false) }
     var initialType by remember { mutableStateOf(WorkoutType.WALKING) }
+    var initialMinutes by remember { mutableStateOf(30) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
+    val allPhotos = remember(workouts) { workouts.flatMap { it.imagePaths } }
+
+    LaunchedEffect(liveState.finishedDraftMinutes) {
+        val mins = liveState.finishedDraftMinutes
+        val type = liveState.finishedDraftType
+        if (mins != null && type != null) {
+            initialType = type
+            initialMinutes = mins
+            showAddSheet = true
+            onConsumeFinishedDraft()
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -236,6 +258,120 @@ fun WorkoutsScreen(
             }
         }
 
+        // Live Workout Tracker Card
+        item {
+            GlassCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (liveState.isActive) {
+                        val mins = liveState.elapsedSeconds / 60
+                        val secs = liveState.elapsedSeconds % 60
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = if (liveState.isPaused) "${liveState.type.label} • Paused" else "Live ${liveState.type.label}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.accentText
+                                )
+                                Text(
+                                    text = "%02d:%02d".format(mins, secs),
+                                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.textPrimary
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = onToggleLivePause, shape = CircleShape) {
+                                    Icon(
+                                        imageVector = if (liveState.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(if (liveState.isPaused) " Resume" else " Pause")
+                                }
+                                Button(
+                                    onClick = onFinishLiveWorkout,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.accent,
+                                        contentColor = colors.onAccent
+                                    )
+                                ) {
+                                    Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Text(" Finish")
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Start Live Workout",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                WorkoutType.WALKING,
+                                WorkoutType.JOGGING,
+                                WorkoutType.RUNNING,
+                                WorkoutType.CYCLING
+                            ).forEach { type ->
+                                GlassChip(selected = false, onClick = { onStartLiveWorkout(type) }) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(16.dp))
+                                        Text(type.label, style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Photo Gallery across all workouts
+        if (allPhotos.isNotEmpty()) {
+            item {
+                GlassCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Photo Gallery (${allPhotos.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            allPhotos.forEach { path ->
+                                val bmp by produceState<ImageBitmap?>(initialValue = null, path) {
+                                    value = loadBitmap(path, maxSample = 4)
+                                }
+                                bmp?.let {
+                                    Image(
+                                        bitmap = it,
+                                        contentDescription = "Workout memory",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(84.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { previewImagePath = path }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Quick Log Chips
         item {
             Row(
@@ -304,11 +440,16 @@ fun WorkoutsScreen(
     if (showAddSheet) {
         AddWorkoutSheet(
             initialType = initialType,
-            onDismiss = { showAddSheet = false },
+            initialDurationMinutes = initialMinutes,
+            onDismiss = {
+                showAddSheet = false
+                initialMinutes = 30
+            },
             onImportImage = onImportImage,
             onSave = { type, title, duration, distance, calories, notes, images ->
                 onLogWorkout(type, title, duration, distance, calories, notes, images)
                 showAddSheet = false
+                initialMinutes = 30
             }
         )
     }
@@ -469,6 +610,7 @@ private fun WorkoutHistoryCard(
 @Composable
 private fun AddWorkoutSheet(
     initialType: WorkoutType,
+    initialDurationMinutes: Int = 30,
     onDismiss: () -> Unit,
     onImportImage: suspend (android.net.Uri) -> String?,
     onSave: (
@@ -485,7 +627,7 @@ private fun AddWorkoutSheet(
     val scope = rememberCoroutineScope()
     var type by remember { mutableStateOf(initialType) }
     var title by remember { mutableStateOf("") }
-    var durationText by remember { mutableStateOf("30") }
+    var durationText by remember(initialDurationMinutes) { mutableStateOf(initialDurationMinutes.toString()) }
     var distanceText by remember { mutableStateOf("") }
     var caloriesText by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }

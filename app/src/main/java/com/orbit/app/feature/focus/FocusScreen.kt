@@ -1,8 +1,18 @@
 package com.orbit.app.feature.focus
 
+import android.content.Context
+import android.os.PowerManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
@@ -54,10 +65,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +101,7 @@ fun FocusScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val colors = LocalOrbitColors.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tags by viewModel.tags.collectAsStateWithLifecycle()
@@ -97,6 +115,7 @@ fun FocusScreen(
     var showCalendarModal by remember { mutableStateOf(false) }
     var showDistractionSheet by remember { mutableStateOf(false) }
     var inspectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var isAmbientMode by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         hasUsageAccess = viewModel.hasUsageAccess()
@@ -105,7 +124,10 @@ fun FocusScreen(
         viewModel.onAppForegrounded()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        viewModel.onAppBackgrounded()
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (powerManager.isInteractive) {
+            viewModel.onAppBackgrounded()
+        }
     }
 
     val weekDays = remember {
@@ -274,7 +296,13 @@ fun FocusScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GlassChip(selected = false, onClick = { viewModel.adjustMinutes(-5) }) {
+                GlassChip(
+                    selected = false,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.adjustMinutes(-5)
+                    }
+                ) {
                     Text("-5", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                 }
                 Box(
@@ -292,7 +320,13 @@ fun FocusScreen(
                         color = colors.textSecondary
                     )
                 }
-                GlassChip(selected = false, onClick = { viewModel.adjustMinutes(+5) }) {
+                GlassChip(
+                    selected = false,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.adjustMinutes(+5)
+                    }
+                ) {
                     Text("+5", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                 }
             }
@@ -317,7 +351,10 @@ fun FocusScreen(
                 }
 
                 Surface(
-                    onClick = viewModel::togglePlayPause,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        viewModel.togglePlayPause()
+                    },
                     modifier = Modifier.size(72.dp),
                     shape = CircleShape,
                     color = colors.accent,
@@ -333,7 +370,10 @@ fun FocusScreen(
                 }
 
                 TonalCircleButton(
-                    onClick = viewModel::requestStop,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        viewModel.requestStop()
+                    },
                     size = 56.dp
                 ) {
                     Icon(
@@ -341,6 +381,28 @@ fun FocusScreen(
                         contentDescription = "Stop session",
                         tint = if (uiState.isSessionActive) colors.accentText else colors.textSecondary
                     )
+                }
+            }
+        }
+
+        if (uiState.isSessionActive) {
+            item {
+                GlassChip(
+                    selected = false,
+                    onClick = { isAmbientMode = true }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NightlightRound,
+                            contentDescription = null,
+                            tint = colors.accentText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text("Ambient Mode", style = MaterialTheme.typography.labelLarge, color = colors.accentText)
+                    }
                 }
             }
         }
@@ -715,6 +777,104 @@ fun FocusScreen(
                 TextButton(onClick = { inspectedDate = null }) { Text("Close") }
             }
         )
+    }
+
+    if (isAmbientMode && uiState.isSessionActive) {
+        FocusAmbientOverlay(
+            remainingSeconds = uiState.remainingSeconds,
+            label = uiState.selectedLabel,
+            isRunning = uiState.isRunning,
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onExitAmbient = { isAmbientMode = false }
+        )
+    }
+}
+
+@Composable
+private fun FocusAmbientOverlay(
+    remainingSeconds: Int,
+    label: String,
+    isRunning: Boolean,
+    onTogglePlayPause: () -> Unit,
+    onExitAmbient: () -> Unit
+) {
+    val colors = LocalOrbitColors.current
+    var showControls by remember { mutableStateOf(false) }
+    val pulse by rememberInfiniteTransition(label = "ambientPulse").animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3200),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseScale"
+    )
+    val mins = remainingSeconds / 60
+    val secs = remainingSeconds % 60
+    val timeText = "%02d:%02d".format(mins, secs)
+
+    Dialog(
+        onDismissRequest = onExitAmbient,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF050608))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { showControls = !showControls },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size((220 * pulse).dp)
+                        .clip(CircleShape)
+                        .border(2.dp, colors.accent.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = timeText,
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                fontSize = 56.sp,
+                                fontWeight = FontWeight.Light
+                            ),
+                            color = Color.White
+                        )
+                        Text(
+                            text = if (isRunning) label else "$label • Paused",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.accentText
+                        )
+                    }
+                }
+
+                AnimatedVisibility(visible = showControls) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        GlassChip(selected = true, onClick = onTogglePlayPause) {
+                            Text(
+                                text = if (isRunning) "Pause" else "Resume",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.accentText
+                            )
+                        }
+                        GlassChip(selected = false, onClick = onExitAmbient) {
+                            Text(
+                                text = "Exit Ambient",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

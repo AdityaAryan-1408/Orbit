@@ -21,6 +21,9 @@ import com.orbit.app.core.database.WorkoutType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -42,11 +45,24 @@ data class WorkoutStreakStats(
     val weeklyActiveDays: List<Boolean> = List(7) { false }
 )
 
+enum class WorkoutControlCommand {
+    PAUSE,
+    RESUME,
+    FINISH
+}
+
 @Singleton
 class WorkoutRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val workoutDao: WorkoutDao
 ) {
+    private val _controlCommands = MutableSharedFlow<WorkoutControlCommand>(extraBufferCapacity = 8)
+    val controlCommands: SharedFlow<WorkoutControlCommand> = _controlCommands.asSharedFlow()
+
+    fun emitControlCommand(command: WorkoutControlCommand) {
+        _controlCommands.tryEmit(command)
+    }
+
     val workouts: Flow<List<WorkoutEntity>> = workoutDao.observeAll()
 
     val stats: Flow<WorkoutStreakStats> = workouts.map { list ->

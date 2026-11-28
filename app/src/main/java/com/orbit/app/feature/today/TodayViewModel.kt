@@ -286,6 +286,13 @@ class TodayViewModel @Inject constructor(
         }
     }
 
+    fun catchMeUpUnread() {
+        askOrbit(
+            "Catch me up on my unread notifications from the last 24 hours. " +
+                "Group by app or priority and list only the messages that need attention or a reply in 4-6 crisp bullet points."
+        )
+    }
+
     fun refreshBriefFeeds(forceRefresh: Boolean = false) {
         viewModelScope.launch {
             val settings = preferencesRepository.appearanceSettings.first()

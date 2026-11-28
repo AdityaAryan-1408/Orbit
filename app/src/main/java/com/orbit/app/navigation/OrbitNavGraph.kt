@@ -225,9 +225,15 @@ fun OrbitRootScaffold(
                     val workoutsViewModel: WorkoutsViewModel = hiltViewModel()
                     val workouts by workoutsViewModel.workouts.collectAsStateWithLifecycle()
                     val stats by workoutsViewModel.stats.collectAsStateWithLifecycle()
+                    val liveState by workoutsViewModel.liveState.collectAsStateWithLifecycle()
                     WorkoutsScreen(
                         workouts = workouts,
                         stats = stats,
+                        liveState = liveState,
+                        onStartLiveWorkout = workoutsViewModel::startLiveWorkout,
+                        onToggleLivePause = workoutsViewModel::toggleLivePause,
+                        onFinishLiveWorkout = workoutsViewModel::finishLiveWorkout,
+                        onConsumeFinishedDraft = workoutsViewModel::consumeFinishedDraft,
                         onLogWorkout = { type, title, duration, distance, calories, notes, images ->
                             workoutsViewModel.logWorkout(type, title, duration, distance, calories, notes, images)
                         },
@@ -239,10 +245,17 @@ fun OrbitRootScaffold(
                     val activityViewModel: ActivityViewModel = hiltViewModel()
                     val summary by activityViewModel.summary.collectAsStateWithLifecycle()
                     val timeframe by activityViewModel.timeframe.collectAsStateWithLifecycle()
+                    val heatmapLevels by activityViewModel.heatmapLevels.collectAsStateWithLifecycle()
+                    val weeklyReview by activityViewModel.weeklyReview.collectAsStateWithLifecycle()
+                    val reviewLoading by activityViewModel.reviewLoading.collectAsStateWithLifecycle()
                     ActivityScreen(
                         summary = summary,
                         timeframe = timeframe,
-                        onTimeframeChange = activityViewModel::setTimeframe
+                        onTimeframeChange = activityViewModel::setTimeframe,
+                        heatmapLevels = heatmapLevels,
+                        weeklyReview = weeklyReview,
+                        reviewLoading = reviewLoading,
+                        onGenerateWeeklyReview = activityViewModel::generateWeeklyReview
                     )
                 }
                 composable<OrbitRoute.Settings> {
@@ -323,6 +336,7 @@ fun OrbitRootScaffold(
             onToggleNewsTopic = todayViewModel::toggleBriefNewsTopic,
             onToggleNewsRegion = todayViewModel::toggleBriefNewsRegion,
             onGenerateAiBrief = { todayViewModel.askOrbit("Summarize my daily brief and priorities concisely.") },
+            onCatchMeUp = todayViewModel::catchMeUpUnread,
             onPeriodChange = todayViewModel::setBriefPeriodHours,
             onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
             onDismiss = { showDailyBrief = false }

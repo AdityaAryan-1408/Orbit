@@ -67,6 +67,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".core.workouts.WorkoutLiveUpdateReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".core.alarm.BootReceiver"
             android:enabled="true"
             android:exported="true">

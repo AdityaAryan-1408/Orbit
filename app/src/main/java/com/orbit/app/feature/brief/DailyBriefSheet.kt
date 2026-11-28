@@ -114,6 +114,7 @@ fun DailyBriefSheet(
     onToggleNewsTopic: (String) -> Unit,
     onToggleNewsRegion: (String) -> Unit,
     onGenerateAiBrief: () -> Unit,
+    onCatchMeUp: () -> Unit,
     onPeriodChange: (Int) -> Unit,
     onOpenInbox: () -> Unit,
     onDismiss: () -> Unit
@@ -429,7 +430,7 @@ fun DailyBriefSheet(
             // Action Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
                     onClick = onGenerateAiBrief,
@@ -450,7 +451,16 @@ fun DailyBriefSheet(
                         )
                     }
                     Spacer(Modifier.size(6.dp))
-                    Text("AI Insight")
+                    Text("AI Brief")
+                }
+
+                OutlinedButton(
+                    onClick = onCatchMeUp,
+                    enabled = !aiLoading,
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Catch Me Up")
                 }
 
                 Button(
@@ -463,9 +473,9 @@ fun DailyBriefSheet(
                         containerColor = colors.accent,
                         contentColor = colors.onAccent
                     ),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.9f)
                 ) {
-                    Text("Open Inbox")
+                    Text("Inbox")
                 }
             }
         }

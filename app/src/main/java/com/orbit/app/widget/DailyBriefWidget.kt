@@ -10,13 +10,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -35,10 +40,12 @@ import androidx.glance.unit.ColorProvider
 import com.orbit.app.MainActivity
 import com.orbit.app.core.brief.DailyBriefRepository
 import com.orbit.app.core.brief.DailyBriefSnapshot
+import com.orbit.app.core.database.WorkoutDao
 import com.orbit.app.core.datastore.AppearanceSettings
 import com.orbit.app.core.datastore.ThemeMode
 import com.orbit.app.core.designsystem.theme.OrbitColors
 import com.orbit.app.core.designsystem.theme.buildOrbitColors
+import com.orbit.app.core.workouts.WorkoutRepository
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -52,6 +59,17 @@ import java.time.format.DateTimeFormatter
 @InstallIn(SingletonComponent::class)
 interface DailyBriefWidgetEntryPoint {
     fun dailyBriefRepository(): DailyBriefRepository
+    fun workoutDao(): WorkoutDao
+}
+
+class RefreshBriefWidgetAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters
+    ) {
+        DailyBriefWidget().updateAll(context)
+    }
 }
 
 class DailyBriefWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -74,6 +92,7 @@ class DailyBriefWidget : GlanceAppWidget() {
 
         val prefsRepo = widgetEntryPoint.preferencesRepository()
         val briefRepo = briefEntryPoint.dailyBriefRepository()
+        val workoutDao = briefEntryPoint.workoutDao()
 
         val initialSettings = runCatching { prefsRepo.appearanceSettings.first() }
             .getOrDefault(AppearanceSettings())
@@ -88,11 +107,18 @@ class DailyBriefWidget : GlanceAppWidget() {
                     upcomingReminders = emptyList()
                 )
             )
+        val initialStreak = runCatching {
+            WorkoutRepository.computeStats(workoutDao.getAll()).currentStreakDays
+        }.getOrDefault(0)
 
         provideContent {
             val settings by prefsRepo.appearanceSettings.collectAsState(initial = initialSettings)
             val snapshot by briefRepo.observeSnapshot(settings.briefPeriodHours)
                 .collectAsState(initial = initialBrief)
+            val workouts by workoutDao.observeAll().collectAsState(initial = emptyList())
+            val workoutStreak = if (workouts.isEmpty()) initialStreak else {
+                WorkoutRepository.computeStats(workouts).currentStreakDays
+            }
 
             val systemDark = (context.resources.configuration.uiMode and
                 Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -106,7 +132,11 @@ class DailyBriefWidget : GlanceAppWidget() {
                 isDark = isDark
             )
 
-            DailyBriefWidgetContent(snapshot = snapshot, colors = colors)
+            DailyBriefWidgetContent(
+                snapshot = snapshot,
+                workoutStreakDays = workoutStreak,
+                colors = colors
+            )
         }
     }
 }
@@ -114,6 +144,7 @@ class DailyBriefWidget : GlanceAppWidget() {
 @Composable
 private fun DailyBriefWidgetContent(
     snapshot: DailyBriefSnapshot,
+    workoutStreakDays: Int,
     colors: OrbitColors
 ) {
     val cardBg = if (colors.isDark) Color(0xE615171E) else Color(0xEBFFFBF7)
@@ -124,13 +155,18 @@ private fun DailyBriefWidgetContent(
             .atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("h:mm a"))
     }
+    val openBriefAction = actionStartActivity<MainActivity>(
+        actionParametersOf(
+            ActionParameters.Key<String>(WorkoutRepository.EXTRA_OPEN_ROUTE) to WorkoutRepository.ROUTE_DAILY_BRIEF
+        )
+    )
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(24.dp)
             .background(ColorProvider(cardBg))
-            .clickable(actionStartActivity<MainActivity>())
+            .clickable(openBriefAction)
             .padding(14.dp)
     ) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
@@ -147,14 +183,33 @@ private fun DailyBriefWidgetContent(
                     )
                 )
                 Spacer(modifier = GlanceModifier.defaultWeight())
+                if (workoutStreakDays > 0) {
+                    Box(
+                        modifier = GlanceModifier
+                            .cornerRadius(999.dp)
+                            .background(ColorProvider(colors.secondaryMintContainer))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "${workoutStreakDays}d streak",
+                            style = TextStyle(
+                                color = ColorProvider(colors.secondaryMint),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                }
                 Box(
                     modifier = GlanceModifier
                         .cornerRadius(999.dp)
                         .background(ColorProvider(colors.accentContainer))
+                        .clickable(actionRunCallback<RefreshBriefWidgetAction>())
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "${snapshot.periodHours}h",
+                        text = "${snapshot.periodHours}h ↻",
                         style = TextStyle(
                             color = ColorProvider(colors.onAccentContainer),
                             fontSize = 11.sp,

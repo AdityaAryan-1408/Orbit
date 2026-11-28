@@ -116,8 +116,7 @@ class NotificationRepository @Inject constructor(
     }
 
     suspend fun pruneExpired(): Int {
-        val retentionDays = preferencesRepository.appearanceSettings.first().notificationRetentionDays
-        val cutoff = System.currentTimeMillis() - retentionDays * 86_400_000L
+        val cutoff = System.currentTimeMillis() - 24L * 3_600_000L
         return notificationDao.deleteOlderThan(cutoff)
     }
 }

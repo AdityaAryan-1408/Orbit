@@ -29,22 +29,34 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -69,6 +81,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     userName: String,
@@ -94,6 +107,9 @@ fun TodayScreen(
 ) {
     val context = LocalContext.current
     val colors = LocalOrbitColors.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var reliabilityStatus by remember { mutableStateOf(ReliabilityChecker.check(context)) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -109,8 +125,9 @@ fun TodayScreen(
         selectedDate.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
@@ -382,12 +399,65 @@ fun TodayScreen(
                             color = colors.textPrimary
                         )
                         tasks.forEach { task ->
+                            val dismissState = rememberSwipeToDismissBoxState(
+                                confirmValueChange = { value ->
+                                    when (value) {
+                                        SwipeToDismissBoxValue.StartToEnd -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onToggleTask(task)
+                                            scope.launch {
+                                                val res = snackbarHostState.showSnackbar(
+                                                    message = if (!task.isCompleted) "Completed \"${task.title}\"" else "Reopened \"${task.title}\"",
+                                                    actionLabel = "Undo",
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                                if (res == SnackbarResult.ActionPerformed) {
+                                                    onToggleTask(task.copy(isCompleted = !task.isCompleted))
+                                                }
+                                            }
+                                            false
+                                        }
+                                        SwipeToDismissBoxValue.EndToStart -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onDeleteTask(task.id)
+                                            true
+                                        }
+                                        SwipeToDismissBoxValue.Settled -> false
+                                    }
+                                }
+                            )
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                backgroundContent = {
+                                    val isCompleteSwipe = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                if (isCompleteSwipe) colors.secondaryMintContainer
+                                                else MaterialTheme.colorScheme.errorContainer
+                                            )
+                                            .padding(horizontal = 16.dp),
+                                        contentAlignment = if (isCompleteSwipe) Alignment.CenterStart else Alignment.CenterEnd
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isCompleteSwipe) Icons.Rounded.Check else Icons.Rounded.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = if (isCompleteSwipe) colors.secondaryMint else MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(colors.surfaceSubtle.copy(alpha = 0.65f))
-                                    .clickable { onToggleTask(task) }
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleTask(task)
+                                    }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -443,6 +513,7 @@ fun TodayScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
+                            }
                             }
                         }
                     }
@@ -560,6 +631,14 @@ fun TodayScreen(
                 )
             }
         }
+    }
+
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 104.dp, start = 16.dp, end = 16.dp)
+    )
     }
 }
 

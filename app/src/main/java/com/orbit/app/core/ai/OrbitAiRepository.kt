@@ -19,9 +19,20 @@ class OrbitAiRepository @Inject constructor(
     private val localProvider: LocalHeuristicAiProvider,
     private val groqProvider: GroqAiProvider
 ) {
-    suspend fun ask(prompt: String): OrbitAiResponse {
+    suspend fun ask(
+        prompt: String,
+        sinceEpochMs: Long? = null,
+        periodHoursLabel: Int? = null
+    ): OrbitAiResponse {
         val settings = preferencesRepository.appearanceSettings.first()
-        val brief = dailyBriefRepository.buildSnapshot(settings.briefPeriodHours)
+        val brief = if (sinceEpochMs != null) {
+            dailyBriefRepository.buildSnapshotSince(
+                sinceEpochMs = sinceEpochMs,
+                periodHoursLabel = periodHoursLabel ?: 12
+            )
+        } else {
+            dailyBriefRepository.buildSnapshot(settings.briefPeriodHours)
+        }
         val pendingTasks = taskDao.getPendingTasks()
         val todayHabits = plannerRepository.observeHabitsForDate(LocalDate.now()).first()
 

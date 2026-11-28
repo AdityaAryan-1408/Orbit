@@ -92,7 +92,17 @@ class DailyBriefRepository @Inject constructor(
     suspend fun buildSnapshot(periodHours: Int = 24): DailyBriefSnapshot {
         val now = System.currentTimeMillis()
         val since = now - periodHours * 3_600_000L
-        val notifications = notificationDao.getSince(since)
+        return buildSnapshotSince(sinceEpochMs = since, periodHoursLabel = periodHours)
+    }
+
+    suspend fun buildSnapshotSince(
+        sinceEpochMs: Long,
+        periodHoursLabel: Int
+    ): DailyBriefSnapshot {
+        val now = System.currentTimeMillis()
+        // Automatically discard notifications older than 24 hours
+        notificationDao.deleteOlderThan(now - 24L * 3_600_000L)
+        val notifications = notificationDao.getSince(sinceEpochMs)
         val important = notifications.filter { it.isImportant }.take(10)
         val byApp = notifications.groupingBy { it.appName }.eachCount()
         val upcoming = reminderDao.getUpcomingEnabled(limit = 5)
@@ -118,7 +128,7 @@ class DailyBriefRepository @Inject constructor(
 
         return DailyBriefSnapshot(
             generatedAtEpochMs = now,
-            periodHours = periodHours,
+            periodHours = periodHoursLabel,
             totalNotifications = notifications.size,
             unreadNotifications = notifications.count { !it.isRead },
             importantNotifications = important,
