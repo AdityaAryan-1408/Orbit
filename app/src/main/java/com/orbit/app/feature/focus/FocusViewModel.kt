@@ -309,6 +309,12 @@ class FocusViewModel @Inject constructor(
         _uiState.update { it.copy(justCompletedSession = null) }
     }
 
+    fun updateHistorySessionNotes(session: FocusSessionEntity, notes: String) {
+        viewModelScope.launch {
+            focusRepository.updateSession(session.copy(notes = notes.trim()))
+        }
+    }
+
     private fun startNewSession() {
         val state = _uiState.value
         viewModelScope.launch {

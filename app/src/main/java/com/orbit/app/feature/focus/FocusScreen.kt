@@ -129,6 +129,7 @@ fun FocusScreen(
     var inspectedDate by remember { mutableStateOf<LocalDate?>(null) }
     var isAmbientMode by remember { mutableStateOf(false) }
     var showBreakdownSheet by remember { mutableStateOf(false) }
+    var editingNoteSession by remember { mutableStateOf<FocusSessionEntity?>(null) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         hasUsageAccess = viewModel.hasUsageAccess()
@@ -586,6 +587,7 @@ fun FocusScreen(
             items(history, key = { it.id }) { session ->
                 FocusHistoryRow(
                     session = session,
+                    onEditNote = { editingNoteSession = session },
                     onDelete = { viewModel.deleteHistorySession(session.id) }
                 )
             }
@@ -898,6 +900,33 @@ fun FocusScreen(
                 TextButton(onClick = viewModel::dismissCompletedNotePrompt) {
                     Text("Skip")
                 }
+            }
+        )
+    }
+
+    val sessionToEdit = editingNoteSession
+    if (sessionToEdit != null) {
+        var noteText by remember(sessionToEdit.id) { mutableStateOf(sessionToEdit.notes) }
+        AlertDialog(
+            onDismissRequest = { editingNoteSession = null },
+            title = { Text("Session Note") },
+            text = {
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it },
+                    label = { Text("What did you work on?") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.updateHistorySessionNotes(sessionToEdit, noteText)
+                    editingNoteSession = null
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingNoteSession = null }) { Text("Cancel") }
             }
         )
     }
@@ -1282,6 +1311,7 @@ private fun FocusAmbientOverlay(
 @Composable
 private fun FocusHistoryRow(
     session: FocusSessionEntity,
+    onEditNote: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = LocalOrbitColors.current
@@ -1300,7 +1330,10 @@ private fun FocusHistoryRow(
     val isPositive = session.status == FocusSessionStatus.COMPLETED ||
         session.status == FocusSessionStatus.RUNNING
 
-    GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    GlassCard(
+        onClick = onEditNote,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1322,6 +1355,12 @@ private fun FocusHistoryRow(
                         text = session.notes,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.accentText
+                    )
+                } else {
+                    Text(
+                        text = "Tap to add note",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary.copy(alpha = 0.7f)
                     )
                 }
             }
