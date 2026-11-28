@@ -126,12 +126,13 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
         )
 
         val title = if (isMorning) "Morning Brief • 8:00 AM" else "Night Brief • 10:00 PM"
-        val preview = response.answer.replace("\n", " ").take(180)
+        val plainText = stripMarkdown(response.answer)
+        val preview = plainText.replace("\n", " ").take(180)
         val notification = NotificationCompat.Builder(context, OrbitNotificationChannels.CHANNEL_DAILY_BRIEF)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
             .setContentText(preview)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(response.answer))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(plainText))
             .setContentIntent(openIntent)
             .setAutoCancel(true)
             .build()
@@ -173,6 +174,18 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun stripMarkdown(raw: String): String {
+        return raw
+            .replace(Regex("(?m)^#{1,6}\\s+"), "")
+            .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
+            .replace(Regex("__(.*?)__"), "$1")
+            .replace(Regex("`([^`]*)`"), "$1")
+            .replace(Regex("(?m)^\\s*[-*]\\s+"), "• ")
+            .replace(Regex("\\*(.*?)\\*"), "$1")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
     }
 
     companion object {

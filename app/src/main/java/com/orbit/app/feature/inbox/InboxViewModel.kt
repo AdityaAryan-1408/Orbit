@@ -105,7 +105,10 @@ class InboxViewModel @Inject constructor(
                     isPrioritized = rule?.isPrioritized ?: sorted.any { it.isImportant }
                 )
             }
-            .sortedByDescending { it.latestEpochMs }
+            .sortedWith(
+                compareByDescending<NotificationGroup> { it.isPrioritized }
+                    .thenByDescending { it.latestEpochMs }
+            )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
