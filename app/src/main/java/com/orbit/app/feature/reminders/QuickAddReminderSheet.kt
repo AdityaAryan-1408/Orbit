@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,7 +61,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.orbit.app.core.ai.ParsedQuickAdd
+import com.orbit.app.core.ai.QuickAddKind
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +99,7 @@ private enum class QuickAddTab(val label: String) {
 @Composable
 fun QuickAddReminderSheet(
     onDismiss: () -> Unit,
+    onParseNaturalLanguage: (suspend (String) -> ParsedQuickAdd)? = null,
     onCreateHabit: (
         title: String,
         category: HabitCategory,
@@ -120,6 +127,9 @@ fun QuickAddReminderSheet(
 ) {
     val context = LocalContext.current
     val colors = LocalOrbitColors.current
+    val scope = rememberCoroutineScope()
+    var aiPrompt by remember { mutableStateOf("") }
+    var aiParsing by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf(QuickAddTab.HABIT) }
     var title by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -218,6 +228,60 @@ fun QuickAddReminderSheet(
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selected) colors.accentText else colors.textPrimary
                         )
+                    }
+                }
+            }
+
+            if (onParseNaturalLanguage != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = aiPrompt,
+                        onValueChange = { aiPrompt = it },
+                        placeholder = { Text("AI Fill: e.g. Medicine 9am & 9pm daily") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassChip(
+                        selected = true,
+                        onClick = {
+                            if (aiPrompt.isNotBlank() && !aiParsing) {
+                                scope.launch {
+                                    aiParsing = true
+                                    val parsed = onParseNaturalLanguage(aiPrompt)
+                                    title = parsed.title
+                                    activeTab = when (parsed.kind) {
+                                        QuickAddKind.HABIT -> QuickAddTab.HABIT
+                                        QuickAddKind.TASK -> QuickAddTab.TASK
+                                        QuickAddKind.REMINDER -> QuickAddTab.REMINDER
+                                        QuickAddKind.ALARM -> QuickAddTab.ALARM
+                                    }
+                                    when (parsed.kind) {
+                                        QuickAddKind.REMINDER -> {
+                                            reminderDate = parsed.date
+                                            reminderTimes = parsed.times
+                                            reminderRecurrence = parsed.recurrence
+                                        }
+                                        QuickAddKind.ALARM -> {
+                                            alarmTimes = parsed.times
+                                            alarmRecurrence = parsed.recurrence
+                                        }
+                                        else -> Unit
+                                    }
+                                    aiParsing = false
+                                }
+                            }
+                        }
+                    ) {
+                        if (aiParsing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = "AI Fill", tint = colors.accentText, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }

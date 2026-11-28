@@ -119,6 +119,7 @@ fun FocusScreen(
     val distractingPackages by viewModel.distractingPackages.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val sessionsByDate by viewModel.sessionsByDate.collectAsStateWithLifecycle()
+    val pendingTasks by viewModel.pendingTasks.collectAsStateWithLifecycle()
 
     var hasUsageAccess by remember { mutableStateOf(viewModel.hasUsageAccess()) }
     var showCustomTimeDialog by remember { mutableStateOf(false) }
@@ -325,6 +326,39 @@ fun FocusScreen(
                     totalSeconds = uiState.plannedSeconds,
                     label = uiState.selectedLabel
                 )
+            }
+        }
+
+        if (!uiState.isSessionActive && pendingTasks.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Link Task (auto-completes when done)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pendingTasks.take(8).forEach { task ->
+                            val linked = uiState.linkedTaskId == task.id
+                            GlassChip(
+                                selected = linked,
+                                onClick = { viewModel.selectLinkedTask(task.id) }
+                            ) {
+                                Text(
+                                    text = if (linked) "✓ ${task.title}" else task.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (linked) colors.accentText else colors.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -833,6 +867,40 @@ fun FocusScreen(
             onDismiss = { showBreakdownSheet = false }
         )
     }
+
+    val completedForNote = uiState.justCompletedSession
+    if (completedForNote != null) {
+        var noteInput by remember(completedForNote.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissCompletedNotePrompt,
+            title = { Text("Focus Complete!") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Finished ${completedForNote.plannedDurationSeconds / 60}m of ${completedForNote.label}. Add a quick session note?",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedTextField(
+                        value = noteInput,
+                        onValueChange = { noteInput = it },
+                        label = { Text("Session note (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.saveCompletedSessionNote(noteInput) }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissCompletedNotePrompt) {
+                    Text("Skip")
+                }
+            }
+        )
+    }
 }
 
 private enum class FocusBreakdownRange(val label: String) {
@@ -1101,6 +1169,13 @@ private fun FocusBreakdownSheet(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (s.status == FocusSessionStatus.COMPLETED) colors.secondaryMint else MaterialTheme.colorScheme.error
                                     )
+                                    if (s.notes.isNotBlank()) {
+                                        Text(
+                                            text = s.notes,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = "${mins}m",
@@ -1242,6 +1317,13 @@ private fun FocusHistoryRow(
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
+                if (session.notes.isNotBlank()) {
+                    Text(
+                        text = session.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.accentText
+                    )
+                }
             }
             Box(
                 modifier = Modifier

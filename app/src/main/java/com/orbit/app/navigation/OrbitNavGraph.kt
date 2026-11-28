@@ -2,14 +2,28 @@ package com.orbit.app.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
@@ -29,9 +44,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.orbit.app.core.datastore.AppearanceSettings
 import com.orbit.app.core.designsystem.components.FloatingPillNav
+import com.orbit.app.core.designsystem.components.GlassCard
 import com.orbit.app.core.designsystem.components.OrbitBackdrop
 import com.orbit.app.core.designsystem.components.OrbitNavItem
 import com.orbit.app.core.designsystem.theme.LocalHazeState
+import com.orbit.app.core.designsystem.theme.LocalOrbitColors
 import com.orbit.app.feature.activity.ActivityScreen
 import com.orbit.app.feature.activity.ActivityViewModel
 import com.orbit.app.feature.ai.AskOrbitSheet
@@ -87,7 +104,9 @@ fun OrbitRootScaffold(
 
     val todayViewModel: TodayViewModel = hiltViewModel()
     val focusViewModel: FocusViewModel = hiltViewModel()
+    val workoutsViewModel: WorkoutsViewModel = hiltViewModel()
     val focusUiState by focusViewModel.uiState.collectAsStateWithLifecycle()
+    val liveWorkoutState by workoutsViewModel.liveState.collectAsStateWithLifecycle()
     val selectedDate by todayViewModel.selectedDate.collectAsStateWithLifecycle()
     val habits by todayViewModel.habits.collectAsStateWithLifecycle()
     val tasks by todayViewModel.tasks.collectAsStateWithLifecycle()
@@ -222,14 +241,12 @@ fun OrbitRootScaffold(
                     FocusScreen(viewModel = focusViewModel)
                 }
                 composable<OrbitRoute.Workouts> {
-                    val workoutsViewModel: WorkoutsViewModel = hiltViewModel()
                     val workouts by workoutsViewModel.workouts.collectAsStateWithLifecycle()
                     val stats by workoutsViewModel.stats.collectAsStateWithLifecycle()
-                    val liveState by workoutsViewModel.liveState.collectAsStateWithLifecycle()
                     WorkoutsScreen(
                         workouts = workouts,
                         stats = stats,
-                        liveState = liveState,
+                        liveState = liveWorkoutState,
                         onStartLiveWorkout = workoutsViewModel::startLiveWorkout,
                         onToggleLivePause = workoutsViewModel::toggleLivePause,
                         onFinishLiveWorkout = workoutsViewModel::finishLiveWorkout,
@@ -265,6 +282,11 @@ fun OrbitRootScaffold(
                         groqTestMessage = groqTestMessage,
                         onThemeModeChange = settingsViewModel::setThemeMode,
                         onAccentSelect = settingsViewModel::setAccentPreset,
+                        onCustomAccentColor = settingsViewModel::setCustomAccentColor,
+                        onPureOledDarkChange = settingsViewModel::setPureOledDark,
+                        onSyncWallpaperAccent = settingsViewModel::syncAccentFromSystemWallpaper,
+                        onImportBackdropWallpaper = settingsViewModel::importBackdropWallpaper,
+                        onClearBackdropWallpaper = settingsViewModel::clearBackdropWallpaper,
                         onDynamicColorChange = settingsViewModel::setUseDynamicColor,
                         onGlassTierChange = settingsViewModel::setGlassTierPreference,
                         onReduceTransparencyChange = settingsViewModel::setReduceTransparency,
@@ -282,6 +304,98 @@ fun OrbitRootScaffold(
                         viewModel = inboxViewModel,
                         onBack = { navController.popBackStack() }
                     )
+                }
+            }
+
+            val showWorkoutMini = currentTab != OrbitRoute.Workouts && liveWorkoutState.isActive
+            val showPausedFocusMini = currentTab != OrbitRoute.Focus && focusUiState.isPaused
+            if (showWorkoutMini || showPausedFocusMini) {
+                val colors = LocalOrbitColors.current
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (showWorkoutMini) {
+                        val m = liveWorkoutState.elapsedSeconds / 60
+                        val s = liveWorkoutState.elapsedSeconds % 60
+                        GlassCard(
+                            onClick = {
+                                navController.navigate(OrbitRoute.Workouts) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.DirectionsRun, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = "${liveWorkoutState.type.label} • %02d:%02d".format(m, s),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textPrimary
+                                    )
+                                }
+                                IconButton(onClick = workoutsViewModel::toggleLivePause, modifier = Modifier.size(32.dp)) {
+                                    Icon(
+                                        imageVector = if (liveWorkoutState.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                        contentDescription = "Pause or resume workout",
+                                        tint = colors.accentText
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (showPausedFocusMini) {
+                        val m = focusUiState.remainingSeconds / 60
+                        val s = focusUiState.remainingSeconds % 60
+                        GlassCard(
+                            onClick = {
+                                navController.navigate(OrbitRoute.Focus) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = "${focusUiState.selectedLabel} • Paused (%02d:%02d)".format(m, s),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textPrimary
+                                    )
+                                }
+                                IconButton(onClick = focusViewModel::togglePlayPause, modifier = Modifier.size(32.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = "Resume focus",
+                                        tint = colors.accentText
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -308,6 +422,7 @@ fun OrbitRootScaffold(
     if (showQuickAdd) {
         QuickAddReminderSheet(
             onDismiss = { showQuickAdd = false },
+            onParseNaturalLanguage = todayViewModel::parseQuickAdd,
             onCreateHabit = todayViewModel::createHabit,
             onCreateTask = todayViewModel::createTask,
             onCreateReminder = todayViewModel::createReminder

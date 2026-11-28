@@ -24,7 +24,9 @@ data class FocusSessionEntity(
     val elapsedSeconds: Int = 0,
     val status: FocusSessionStatus = FocusSessionStatus.RUNNING,
     val startedAtEpochMs: Long,
-    val endedAtEpochMs: Long? = null
+    val endedAtEpochMs: Long? = null,
+    val notes: String = "",
+    val linkedTaskId: Long? = null
 )
 
 @Dao

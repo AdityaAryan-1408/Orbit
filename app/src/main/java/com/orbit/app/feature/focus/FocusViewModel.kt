@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.orbit.app.core.database.FocusSessionEntity
 import com.orbit.app.core.database.FocusSessionStatus
+import com.orbit.app.core.database.TaskEntity
 import com.orbit.app.core.datastore.PreferencesRepository
 import com.orbit.app.core.focus.FocusControlCommand
 import com.orbit.app.core.focus.FocusLiveUpdateManager
 import com.orbit.app.core.focus.FocusRepository
+import com.orbit.app.core.planner.PlannerRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,7 +37,9 @@ data class FocusUiState(
     val activeSession: FocusSessionEntity? = null,
     val showAbandonConfirm: Boolean = false,
     val awayAbandonBanner: Boolean = false,
-    val lastDistractionApp: String? = null
+    val lastDistractionApp: String? = null,
+    val linkedTaskId: Long? = null,
+    val justCompletedSession: FocusSessionEntity? = null
 ) {
     val isSessionActive: Boolean
         get() = activeSession != null && (isRunning || isPaused)
@@ -45,8 +49,17 @@ data class FocusUiState(
 class FocusViewModel @Inject constructor(
     private val focusRepository: FocusRepository,
     private val preferencesRepository: PreferencesRepository,
-    private val liveUpdateManager: FocusLiveUpdateManager
+    private val liveUpdateManager: FocusLiveUpdateManager,
+    plannerRepository: PlannerRepository
 ) : ViewModel() {
+
+    val pendingTasks: StateFlow<List<TaskEntity>> = plannerRepository.tasks
+        .map { list -> list.filter { !it.isCompleted } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
 
     private val _uiState = MutableStateFlow(FocusUiState())
     val uiState: StateFlow<FocusUiState> = _uiState.asStateFlow()
@@ -277,10 +290,33 @@ class FocusViewModel @Inject constructor(
         }
     }
 
+    fun selectLinkedTask(taskId: Long?) {
+        if (_uiState.value.isSessionActive) return
+        _uiState.update { it.copy(linkedTaskId = if (it.linkedTaskId == taskId) null else taskId) }
+    }
+
+    fun saveCompletedSessionNote(notes: String) {
+        val completed = _uiState.value.justCompletedSession
+        _uiState.update { it.copy(justCompletedSession = null) }
+        if (completed != null && notes.isNotBlank()) {
+            viewModelScope.launch {
+                focusRepository.updateSession(completed.copy(notes = notes.trim()))
+            }
+        }
+    }
+
+    fun dismissCompletedNotePrompt() {
+        _uiState.update { it.copy(justCompletedSession = null) }
+    }
+
     private fun startNewSession() {
         val state = _uiState.value
         viewModelScope.launch {
-            val session = focusRepository.startSession(state.selectedLabel, state.plannedSeconds)
+            val session = focusRepository.startSession(
+                label = state.selectedLabel,
+                plannedDurationSeconds = state.plannedSeconds,
+                linkedTaskId = state.linkedTaskId
+            )
             val accent = preferencesRepository.appearanceSettings.first().effectiveSeedArgb
             _uiState.update {
                 it.copy(
@@ -382,14 +418,14 @@ class FocusViewModel @Inject constructor(
 
         val state = _uiState.value
         val active = state.activeSession
-        if (active != null) {
-            focusRepository.updateSession(
-                active.copy(
-                    elapsedSeconds = state.plannedSeconds,
-                    status = FocusSessionStatus.COMPLETED,
-                    endedAtEpochMs = System.currentTimeMillis()
-                )
-            )
+        val completedEntity = active?.copy(
+            elapsedSeconds = state.plannedSeconds,
+            status = FocusSessionStatus.COMPLETED,
+            endedAtEpochMs = System.currentTimeMillis()
+        )
+        if (completedEntity != null) {
+            focusRepository.updateSession(completedEntity)
+            focusRepository.completeLinkedTask(completedEntity.linkedTaskId)
         }
         if (!state.isMuted) {
             focusRepository.playCompletionChime()
@@ -403,7 +439,9 @@ class FocusViewModel @Inject constructor(
                 isRunning = false,
                 isPaused = false,
                 remainingSeconds = it.plannedSeconds,
-                activeSession = null
+                activeSession = null,
+                linkedTaskId = null,
+                justCompletedSession = completedEntity
             )
         }
     }

@@ -20,6 +20,8 @@ val LocalHazeState = staticCompositionLocalOf<HazeState> {
     error("LocalHazeState not provided")
 }
 
+val LocalCustomBackdropPath = staticCompositionLocalOf<String?> { null }
+
 @Composable
 fun OrbitTheme(
     settings: AppearanceSettings,
@@ -41,8 +43,18 @@ fun OrbitTheme(
     }
 
     val seedColor = dynamicScheme?.primary ?: Color(settings.effectiveSeedArgb)
-    val orbitColors = remember(seedColor, isDark) {
+    val baseColors = remember(seedColor, isDark) {
         buildOrbitColors(seed = seedColor, isDark = isDark)
+    }
+    val orbitColors = remember(baseColors, isDark, settings.pureOledDark) {
+        if (isDark && settings.pureOledDark) {
+            baseColors.copy(
+                surfaceBase = Color(0xFF000000),
+                surfaceElevated = Color(0xFF0A0B0F)
+            )
+        } else {
+            baseColors
+        }
     }
     val glassTier = remember(settings, context) {
         GlassTierResolver.resolve(context, settings)
@@ -85,7 +97,8 @@ fun OrbitTheme(
     CompositionLocalProvider(
         LocalOrbitColors provides orbitColors,
         LocalGlassTier provides glassTier,
-        LocalHazeState provides hazeState
+        LocalHazeState provides hazeState,
+        LocalCustomBackdropPath provides settings.customBackdropPath
     ) {
         MaterialTheme(
             colorScheme = m3Scheme,

@@ -1,5 +1,12 @@
 package com.orbit.app.feature.today
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,7 +59,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -140,11 +152,17 @@ fun TodayScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Orbit",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AnimatedOrbitEmblem()
+                    Text(
+                        text = "Orbit",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.textPrimary
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TonalCircleButton(onClick = onOpenAssistant) {
                         Icon(
@@ -639,6 +657,66 @@ fun TodayScreen(
             .align(Alignment.BottomCenter)
             .padding(bottom = 104.dp, start = 16.dp, end = 16.dp)
     )
+    }
+}
+
+@Composable
+private fun AnimatedOrbitEmblem(modifier: Modifier = Modifier) {
+    val colors = LocalOrbitColors.current
+    val transition = rememberInfiniteTransition(label = "orbitEmblem")
+    val angle1 by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
+        label = "p1"
+    )
+    val angle2 by transition.animateFloat(
+        initialValue = 120f,
+        targetValue = 480f,
+        animationSpec = infiniteRepeatable(tween(6500, easing = LinearEasing), RepeatMode.Restart),
+        label = "p2"
+    )
+    val angle3 by transition.animateFloat(
+        initialValue = 240f,
+        targetValue = 600f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "p3"
+    )
+
+    Canvas(modifier = modifier.size(30.dp)) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val rx = size.width * 0.44f
+        val ry = size.height * 0.21f
+
+        val orbits = listOf(
+            Triple(-24f, angle1, colors.accent),
+            Triple(28f, angle2, colors.secondaryMint),
+            Triple(74f, angle3, colors.textPrimary.copy(alpha = 0.85f))
+        )
+
+        // Core planet dot
+        drawCircle(color = colors.accent, radius = 3.2.dp.toPx(), center = Offset(cx, cy))
+
+        orbits.forEach { (tilt, deg, dotColor) ->
+            rotate(degrees = tilt, pivot = Offset(cx, cy)) {
+                drawOval(
+                    color = dotColor.copy(alpha = 0.24f),
+                    topLeft = Offset(cx - rx, cy - ry),
+                    size = androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                val rad = Math.toRadians(deg.toDouble())
+                val px = cx + (rx * cos(rad)).toFloat()
+                val py = cy + (ry * sin(rad)).toFloat()
+                val depthScale = 0.78f + 0.32f * ((sin(rad).toFloat() + 1f) / 2f)
+                drawCircle(
+                    color = dotColor,
+                    radius = 2.1.dp.toPx() * depthScale,
+                    center = Offset(px, py)
+                )
+            }
+        }
     }
 }
 

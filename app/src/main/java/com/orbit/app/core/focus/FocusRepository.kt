@@ -23,6 +23,7 @@ import com.orbit.app.core.alarm.OrbitNotificationChannels
 import com.orbit.app.core.database.FocusDao
 import com.orbit.app.core.database.FocusSessionEntity
 import com.orbit.app.core.database.FocusSessionStatus
+import com.orbit.app.core.database.TaskDao
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -41,7 +42,8 @@ enum class FocusControlCommand {
 @Singleton
 class FocusRepository @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val focusDao: FocusDao
+    private val focusDao: FocusDao,
+    private val taskDao: TaskDao
 ) {
     private val _controlCommands = MutableSharedFlow<FocusControlCommand>(extraBufferCapacity = 8)
     val controlCommands: SharedFlow<FocusControlCommand> = _controlCommands.asSharedFlow()
@@ -54,17 +56,44 @@ class FocusRepository @Inject constructor(
 
     suspend fun getActiveSession(): FocusSessionEntity? = focusDao.getActiveSession()
 
-    suspend fun startSession(label: String, plannedDurationSeconds: Int): FocusSessionEntity {
+    suspend fun startSession(
+        label: String,
+        plannedDurationSeconds: Int,
+        linkedTaskId: Long? = null,
+        notes: String = ""
+    ): FocusSessionEntity {
         val now = System.currentTimeMillis()
         val entity = FocusSessionEntity(
             label = label,
             plannedDurationSeconds = plannedDurationSeconds,
             elapsedSeconds = 0,
             status = FocusSessionStatus.RUNNING,
-            startedAtEpochMs = now
+            startedAtEpochMs = now,
+            notes = notes.trim(),
+            linkedTaskId = linkedTaskId
         )
         val id = focusDao.insert(entity)
         return entity.copy(id = id)
+    }
+
+    suspend fun completeLinkedTask(taskId: Long?) {
+        if (taskId == null) return
+        val pending = taskDao.getPendingTasks().firstOrNull { it.id == taskId } ?: return
+        taskDao.updateTask(
+            pending.copy(
+                isCompleted = true,
+                completedAtEpochMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun saveSessionNotes(sessionId: Long, notes: String) {
+        val trimmed = notes.trim()
+        if (trimmed.isEmpty()) return
+        val existing = focusDao.getActiveSession()?.takeIf { it.id == sessionId }
+        if (existing != null) {
+            focusDao.update(existing.copy(notes = trimmed))
+        }
     }
 
     suspend fun updateSession(session: FocusSessionEntity) {

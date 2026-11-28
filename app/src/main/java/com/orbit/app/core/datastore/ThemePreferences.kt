@@ -61,7 +61,9 @@ data class AppearanceSettings(
     val briefNewsTopics: Set<String> = setOf("TOP", "TECHNOLOGY"),
     val briefNewsRegions: Set<String> = setOf("IN"),
     val customFocusTags: Set<String> = setOf("Deep Work", "Writing", "Study", "Reading"),
-    val distractingPackages: Set<String> = emptySet()
+    val distractingPackages: Set<String> = emptySet(),
+    val customBackdropPath: String? = null,
+    val pureOledDark: Boolean = false
 ) {
     val effectiveSeedArgb: Long
         get() = customAccentArgb ?: OrbitAccents.byId(accentId).seedColorArgb

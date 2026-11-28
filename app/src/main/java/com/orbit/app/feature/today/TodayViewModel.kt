@@ -2,9 +2,11 @@ package com.orbit.app.feature.today
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.orbit.app.core.ai.NaturalLanguageQuickAdd
 import com.orbit.app.core.ai.OrbitAiRepository
 import com.orbit.app.core.ai.OrbitAiResponse
 import com.orbit.app.core.ai.OrbitAiSource
+import com.orbit.app.core.ai.ParsedQuickAdd
 import com.orbit.app.core.alarm.ReminderRepository
 import com.orbit.app.core.alarm.ScheduledTasksReceiver
 import com.orbit.app.core.brief.DailyBriefRepository
@@ -67,6 +69,7 @@ class TodayViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val widgetUpdater: NextRemindersWidgetUpdater,
     private val aiRepository: OrbitAiRepository,
+    private val naturalLanguageQuickAdd: NaturalLanguageQuickAdd,
     private val weatherService: WeatherService,
     private val newsService: NewsService,
     private val appMetadataDao: AppMetadataDao
@@ -276,6 +279,9 @@ class TodayViewModel @Inject constructor(
             reminderRepository.deleteReminder(id)
         }
     }
+
+    suspend fun parseQuickAdd(input: String): ParsedQuickAdd =
+        naturalLanguageQuickAdd.parse(input)
 
     fun askOrbit(prompt: String) {
         if (prompt.isBlank()) return

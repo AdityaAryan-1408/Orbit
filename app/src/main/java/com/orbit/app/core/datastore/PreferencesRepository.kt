@@ -48,6 +48,8 @@ class PreferencesRepository @Inject constructor(
         val BRIEF_NEWS_REGIONS = stringSetPreferencesKey("brief_news_regions")
         val CUSTOM_FOCUS_TAGS = stringSetPreferencesKey("custom_focus_tags")
         val DISTRACTING_PACKAGES = stringSetPreferencesKey("distracting_packages")
+        val CUSTOM_BACKDROP_PATH = stringPreferencesKey("custom_backdrop_path")
+        val PURE_OLED_DARK = booleanPreferencesKey("pure_oled_dark")
     }
 
     val appearanceSettings: Flow<AppearanceSettings> = context.orbitDataStore.data
@@ -82,7 +84,9 @@ class PreferencesRepository @Inject constructor(
                 briefNewsRegions = prefs[Keys.BRIEF_NEWS_REGIONS] ?: setOf("IN"),
                 customFocusTags = prefs[Keys.CUSTOM_FOCUS_TAGS]
                     ?: setOf("Deep Work", "Writing", "Study", "Reading"),
-                distractingPackages = prefs[Keys.DISTRACTING_PACKAGES] ?: emptySet()
+                distractingPackages = prefs[Keys.DISTRACTING_PACKAGES] ?: emptySet(),
+                customBackdropPath = prefs[Keys.CUSTOM_BACKDROP_PATH],
+                pureOledDark = prefs[Keys.PURE_OLED_DARK] ?: false
             )
         }
 
@@ -209,5 +213,16 @@ class PreferencesRepository @Inject constructor(
                 current + packageName
             }
         }
+    }
+
+    suspend fun setCustomBackdropPath(path: String?) {
+        context.orbitDataStore.edit { prefs ->
+            if (path.isNullOrBlank()) prefs.remove(Keys.CUSTOM_BACKDROP_PATH)
+            else prefs[Keys.CUSTOM_BACKDROP_PATH] = path
+        }
+    }
+
+    suspend fun setPureOledDark(enabled: Boolean) {
+        context.orbitDataStore.edit { it[Keys.PURE_OLED_DARK] = enabled }
     }
 }

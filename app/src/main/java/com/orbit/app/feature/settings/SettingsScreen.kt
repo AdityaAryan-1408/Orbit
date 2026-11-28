@@ -1,7 +1,12 @@
 package com.orbit.app.feature.settings
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,6 +75,11 @@ fun SettingsScreen(
     groqTestMessage: String?,
     onThemeModeChange: (ThemeMode) -> Unit,
     onAccentSelect: (com.orbit.app.core.datastore.AccentSwatch) -> Unit,
+    onCustomAccentColor: (Long) -> Unit,
+    onPureOledDarkChange: (Boolean) -> Unit,
+    onSyncWallpaperAccent: () -> Unit,
+    onImportBackdropWallpaper: (Uri) -> Unit,
+    onClearBackdropWallpaper: () -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onGlassTierChange: (GlassTierPreference) -> Unit,
     onReduceTransparencyChange: (Boolean) -> Unit,
@@ -111,6 +121,12 @@ fun SettingsScreen(
                 onImportBackupJson(content)
             }
         }
+    }
+
+    val backdropPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onImportBackdropWallpaper(uri)
     }
 
     LazyColumn(
@@ -222,6 +238,94 @@ fun SettingsScreen(
                         Switch(
                             checked = settings.useDynamicColor,
                             onCheckedChange = onDynamicColorChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.onAccent,
+                                checkedTrackColor = colors.accent
+                            )
+                        )
+                    }
+
+                    // Custom Accent Hue + Wallpaper-Synced Glass
+                    var hue by remember(settings.effectiveSeedArgb) {
+                        val hsv = FloatArray(3)
+                        android.graphics.Color.colorToHSV(settings.effectiveSeedArgb.toInt(), hsv)
+                        mutableStateOf(hsv[0])
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Custom Accent Hue",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textPrimary
+                        )
+                        Slider(
+                            value = hue,
+                            onValueChange = { h ->
+                                hue = h
+                                val argbInt = android.graphics.Color.HSVToColor(floatArrayOf(h, 0.72f, 0.96f))
+                                onCustomAccentColor(argbInt.toLong() and 0xFFFFFFFFL)
+                            },
+                            valueRange = 0f..360f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = colors.accent,
+                                activeTrackColor = colors.accent
+                            )
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onSyncWallpaperAccent,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Sync Wallpaper Color", color = colors.textPrimary)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                backdropPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Glass Wallpaper", color = colors.textPrimary)
+                        }
+                    }
+
+                    if (!settings.customBackdropPath.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = onClearBackdropWallpaper,
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Reset Glass Backdrop", color = colors.accentText)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pure Black OLED Dark",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "True #000000 background in Dark mode",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = settings.pureOledDark,
+                            onCheckedChange = onPureOledDarkChange,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = colors.onAccent,
                                 checkedTrackColor = colors.accent
