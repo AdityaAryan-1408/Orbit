@@ -39,7 +39,8 @@ data class FocusUiState(
     val awayAbandonBanner: Boolean = false,
     val lastDistractionApp: String? = null,
     val linkedTaskId: Long? = null,
-    val justCompletedSession: FocusSessionEntity? = null
+    val justCompletedSession: FocusSessionEntity? = null,
+    val focusReturnSummary: String? = null
 ) {
     val isSessionActive: Boolean
         get() = activeSession != null && (isRunning || isPaused)
@@ -424,10 +425,14 @@ class FocusViewModel @Inject constructor(
 
         val state = _uiState.value
         val active = state.activeSession
+        val now = System.currentTimeMillis()
+        val returnSummary = active?.let {
+            focusRepository.buildFocusReturnSummary(it.startedAtEpochMs, now)
+        }
         val completedEntity = active?.copy(
             elapsedSeconds = state.plannedSeconds,
             status = FocusSessionStatus.COMPLETED,
-            endedAtEpochMs = System.currentTimeMillis()
+            endedAtEpochMs = now
         )
         if (completedEntity != null) {
             focusRepository.updateSession(completedEntity)
@@ -447,7 +452,8 @@ class FocusViewModel @Inject constructor(
                 remainingSeconds = it.plannedSeconds,
                 activeSession = null,
                 linkedTaskId = null,
-                justCompletedSession = completedEntity
+                justCompletedSession = completedEntity,
+                focusReturnSummary = returnSummary
             )
         }
     }

@@ -466,6 +466,10 @@ fun OrbitRootScaffold(
                 todayViewModel.loadSpecialBrief()
                 showSpecialBrief = true
             },
+            onGiveBriefFeedback = todayViewModel::giveBriefFeedback,
+            onMuteNoisyApp = todayViewModel::muteNoisyApp,
+            onMarkAppGroupRead = todayViewModel::markAppGroupRead,
+            onCompleteTopTask = todayViewModel::completeTopPriorityTask,
             onPeriodChange = todayViewModel::setBriefPeriodHours,
             onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
             onDismiss = { showDailyBrief = false }

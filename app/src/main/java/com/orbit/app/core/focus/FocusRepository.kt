@@ -23,6 +23,7 @@ import com.orbit.app.core.alarm.OrbitNotificationChannels
 import com.orbit.app.core.database.FocusDao
 import com.orbit.app.core.database.FocusSessionEntity
 import com.orbit.app.core.database.FocusSessionStatus
+import com.orbit.app.core.database.NotificationDao
 import com.orbit.app.core.database.TaskDao
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -43,7 +44,8 @@ enum class FocusControlCommand {
 class FocusRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val focusDao: FocusDao,
-    private val taskDao: TaskDao
+    private val taskDao: TaskDao,
+    private val notificationDao: NotificationDao
 ) {
     private val _controlCommands = MutableSharedFlow<FocusControlCommand>(extraBufferCapacity = 8)
     val controlCommands: SharedFlow<FocusControlCommand> = _controlCommands.asSharedFlow()
@@ -94,6 +96,17 @@ class FocusRepository @Inject constructor(
         if (existing != null) {
             focusDao.update(existing.copy(notes = trimmed))
         }
+    }
+
+    suspend fun buildFocusReturnSummary(startedAtEpochMs: Long, endedAtEpochMs: Long): String? {
+        val items = notificationDao.getBetween(startedAtEpochMs, endedAtEpochMs)
+        if (items.isEmpty()) return "While you focused: all quiet, no new notifications."
+        val byApp = items.groupingBy { it.appName }.eachCount()
+            .entries.sortedByDescending { it.value }
+            .take(3)
+            .joinToString(", ") { "${it.value} from ${it.key}" }
+        val extra = if (items.groupingBy { it.appName }.eachCount().size > 3) ", and more" else ""
+        return "While you focused: $byApp$extra."
     }
 
     suspend fun updateSession(session: FocusSessionEntity) {

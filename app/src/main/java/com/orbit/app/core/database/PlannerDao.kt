@@ -24,6 +24,9 @@ interface HabitDao {
     @Query("SELECT * FROM habit_logs WHERE dateEpochDay = :epochDay")
     fun observeLogsForDay(epochDay: Long): Flow<List<HabitLogEntity>>
 
+    @Query("SELECT * FROM habit_logs WHERE dateEpochDay = :epochDay")
+    suspend fun getLogsForDate(epochDay: Long): List<HabitLogEntity>
+
     @Query("SELECT * FROM habit_logs WHERE dateEpochDay BETWEEN :startDay AND :endDay")
     fun observeLogsBetween(startDay: Long, endDay: Long): Flow<List<HabitLogEntity>>
 

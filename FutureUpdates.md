@@ -17,3 +17,25 @@ A periodic summary of which apps send the most notifications and how many the us
 
 ### Yesterday in One Line
 A brief recap of the previous day: habits completed, focus minutes compared with the user's average, and one plain insight sentence. It gives the brief a reflective side and a reason to open it every day.
+
+### Screen-Off Gap Estimate
+Orbit notes the longest period overnight when the phone was untouched and shows it in the morning brief, for example "Your phone was untouched for 6h 40m last night." It is based only on screen-off and screen-on timestamps, so it is always labelled as an estimate of phone idle time and never presented as sleep tracking. It gives the morning brief a simple, honest piece of context without needing any health data or wearable.
+
+### Phone Health Line
+A single line in the brief that appears only when something on the device needs attention, such as low storage or an app using an unusually large amount of mobile data. On healthy days it stays silent so it never adds noise. It keeps the user informed about the phone itself without turning the brief into a system-monitoring screen.
+
+### Bento "At-a-Glance" Status Strip at the Top
+Right below the greeting + weather, a compact 3-tile glass row showing:
+Tasks / Habits: e.g. 3/5 Done
+Unread Inbox: e.g. 12 Unread (tap to jump to Inbox)
+Focus & Workout Streak: e.g. 45m • 4d 🔥
+
+### Live Weather + Mini 6-Hour Forecast Strip
+Keep the current temperature & city, and add a sleek compact row of the next few hours (Now, +3h, +6h, +9h) with rain chance % so you don't need to open a separate weather app.
+
+### Interactive App Notification Chips
+Show horizontal app icon pills (WhatsApp (6), Gmail (3), Messages (1))—tapping an app pill filters/expands just that app's notifications right inside Daily Brief or opens that app directly.
+
+### Morning vs. Night Brief Mode (Auto-Adapting Content)
+Morning (before 12 PM): Prioritizes weather, today's schedule, overnight 10 PM–8 AM digest, and top news.
+Night (after 8 PM): Prioritizes what's still unfinished today, tomorrow's first alarm, 8 AM–10 PM digest, and whether your workout streak is safe.

@@ -45,6 +45,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -116,6 +118,10 @@ fun DailyBriefSheet(
     onGenerateAiBrief: () -> Unit,
     onCatchMeUp: () -> Unit,
     onOpenSpecialBrief: () -> Unit = {},
+    onGiveBriefFeedback: (String, Boolean) -> Unit = { _, _ -> },
+    onMuteNoisyApp: (String, String) -> Unit = { _, _ -> },
+    onMarkAppGroupRead: (String) -> Unit = {},
+    onCompleteTopTask: (Long) -> Unit = {},
     onPeriodChange: (Int) -> Unit,
     onOpenInbox: () -> Unit,
     onDismiss: () -> Unit
@@ -191,7 +197,7 @@ fun DailyBriefSheet(
                 }
             }
 
-            // Weather Card
+            // Weather Card + Mini 6h/9h Forecast Strip
             if (settings.briefWeatherEnabled) {
                 WeatherBriefCard(
                     state = weatherState,
@@ -199,6 +205,93 @@ fun DailyBriefSheet(
                         locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     }
                 )
+            }
+
+            // Bento "At-a-Glance" Status Strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BentoStatTile(
+                    label = "Habits",
+                    value = "${snapshot.habitsDone}/${snapshot.habitsTotal}",
+                    modifier = Modifier.weight(1f)
+                )
+                BentoStatTile(
+                    label = "Unread",
+                    value = "${snapshot.unreadNotifications}",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onDismiss()
+                        onOpenInbox()
+                    }
+                )
+                BentoStatTile(
+                    label = "Focus • Run",
+                    value = "${snapshot.focusMinutesToday}m • ${snapshot.workoutStreakDays}d",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Phone Health Line (silent on healthy days)
+            snapshot.phoneHealthWarning?.let { warning ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = warning,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
+
+            // Morning vs. Night Context + Screen-Off Estimate + Yesterday in One Line
+            if ((snapshot.isMorningMode && snapshot.screenOffEstimate != null) || snapshot.yesterdayOneLiner != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.glassTint)
+                        .border(1.dp, colors.glassStroke, RoundedCornerShape(18.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = when {
+                            snapshot.isMorningMode -> "Morning Context"
+                            snapshot.isNightMode -> "Evening Wrap-Up"
+                            else -> "Daily Context"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accentText
+                    )
+                    if (snapshot.isMorningMode && snapshot.screenOffEstimate != null) {
+                        Text(
+                            text = snapshot.screenOffEstimate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textPrimary
+                        )
+                    }
+                    snapshot.yesterdayOneLiner?.let { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                    if (snapshot.isNightMode && !snapshot.workedOutToday && snapshot.workoutStreakDays > 0) {
+                        Text(
+                            text = "Streak alert: ${snapshot.workoutStreakDays}-day workout streak still open today.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accentText
+                        )
+                    }
+                }
             }
 
             // News Carousel (small rounded-square swipeable cards)
@@ -424,6 +517,280 @@ fun DailyBriefSheet(
                 }
             }
 
+            // Day Shape Horizontal Timeline
+            if (snapshot.dayShapeSlots.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Day Shape",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        snapshot.dayShapeSlots.forEach { slot ->
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (slot.isFreeFocusSlot) colors.secondaryMintContainer else colors.glassTint)
+                                    .border(1.dp, colors.glassStroke, RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = slot.timeLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (slot.isFreeFocusSlot) colors.secondaryMint else colors.accentText
+                                )
+                                Text(
+                                    text = slot.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Top 3 for Today
+            if (snapshot.top3Priorities.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.glassTint)
+                        .border(1.dp, colors.glassStroke, RoundedCornerShape(20.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Top 3 for Today",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    snapshot.top3Priorities.forEachIndexed { idx, item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceSubtle.copy(alpha = 0.6f))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${idx + 1}. ${item.title}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Suggested: ${item.suggestedSlot}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.accentText
+                                )
+                            }
+                            TextButton(onClick = { onCompleteTopTask(item.taskId) }) {
+                                Text("Done", color = colors.secondaryMint)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Interactive App Notification Chips
+            if (snapshot.appGroupSummaries.isNotEmpty()) {
+                var selectedAppPkg by remember { mutableStateOf<String?>(null) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Apps (${snapshot.appGroupSummaries.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        snapshot.appGroupSummaries.take(8).forEach { group ->
+                            val selected = selectedAppPkg == group.packageName
+                            GlassChip(
+                                selected = selected,
+                                onClick = {
+                                    selectedAppPkg = if (selected) null else group.packageName
+                                }
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AppIconImage(
+                                        packageName = group.packageName,
+                                        appName = group.appName,
+                                        size = 18.dp
+                                    )
+                                    Text(
+                                        text = "${group.appName} (${group.totalCount})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) colors.accentText else colors.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val activeGroup = snapshot.appGroupSummaries.firstOrNull { it.packageName == selectedAppPkg }
+                    if (activeGroup != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(colors.glassTint)
+                                .border(1.dp, colors.glassStroke, RoundedCornerShape(18.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${activeGroup.appName} • ${activeGroup.unreadCount} unread",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.textPrimary
+                                )
+                                TextButton(onClick = { onMarkAppGroupRead(activeGroup.packageName) }) {
+                                    Text("Mark Read", color = colors.accentText)
+                                }
+                            }
+                            activeGroup.items.take(4).forEach { item ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.surfaceSubtle.copy(alpha = 0.6f))
+                                        .padding(8.dp)
+                                ) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (item.text.isNotBlank()) {
+                                        Text(
+                                            text = item.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // "Why Is This Here?" Highlights with Thumbs Up/Down Feedback
+            if (snapshot.whyHighlights.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Highlighted & Why",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    snapshot.whyHighlights.take(3).forEach { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(colors.glassTint)
+                                .border(1.dp, colors.glassStroke, RoundedCornerShape(18.dp))
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppIconImage(
+                                packageName = item.packageName,
+                                appName = item.appName,
+                                size = 30.dp
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Why: ${item.reason}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.accentText
+                                )
+                            }
+                            IconButton(
+                                onClick = { onGiveBriefFeedback(item.packageName, true) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Rounded.ThumbUp, contentDescription = "Useful", tint = colors.secondaryMint, modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(
+                                onClick = { onGiveBriefFeedback(item.packageName, false) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Rounded.ThumbDown, contentDescription = "Less like this", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Noise Report
+            if (snapshot.noiseReport.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.glassTint)
+                        .border(1.dp, colors.glassStroke, RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Noise Report",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    snapshot.noiseReport.forEach { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${entry.appName}: ${entry.totalCount} sent (${entry.unreadCount} unread)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { onMuteNoisyApp(entry.packageName, entry.appName) }) {
+                                Text("Mute", color = colors.accentText)
+                            }
+                        }
+                    }
+                }
+            }
+
             // Optional AI-generated Insight Card
             if (aiResponse != null) {
                 NowBriefInsightCard(
@@ -629,18 +996,55 @@ fun DailyBriefSheet(
 }
 
 @Composable
+private fun BentoStatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    val colors = LocalOrbitColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.glassTint)
+            .border(1.dp, colors.glassStroke, RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textSecondary,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun WeatherBriefCard(
     state: WeatherUiState,
     onGrantLocation: () -> Unit
 ) {
     val colors = LocalOrbitColors.current
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(colors.glassTint)
             .border(1.dp, colors.glassStroke, RoundedCornerShape(22.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -713,6 +1117,25 @@ private fun WeatherBriefCard(
                 )
             }
         }
+    }
+    val hourly = state.summary?.hourlyForecast.orEmpty()
+    if (hourly.isNotEmpty()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            hourly.forEach { pt ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(pt.label, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    Text("${pt.tempC}°", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                    Text("${pt.rainChancePercent}% rain", style = MaterialTheme.typography.labelSmall, color = colors.accentText)
+                }
+            }
+        }
+    }
     }
 }
 

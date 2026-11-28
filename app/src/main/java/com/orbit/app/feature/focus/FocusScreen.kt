@@ -882,6 +882,13 @@ fun FocusScreen(
                         text = "Finished ${completedForNote.plannedDurationSeconds / 60}m of ${completedForNote.label}. Add a quick session note?",
                         style = MaterialTheme.typography.bodyMedium
                     )
+                    if (!uiState.focusReturnSummary.isNullOrBlank()) {
+                        Text(
+                            text = uiState.focusReturnSummary!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.accentText
+                        )
+                    }
                     OutlinedTextField(
                         value = noteInput,
                         onValueChange = { noteInput = it },

@@ -21,19 +21,36 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 
+data class HourlyWeatherPoint(
+    val label: String,
+    val tempC: Int,
+    val rainChancePercent: Int,
+    val weatherCode: Int
+)
+
 data class WeatherSummary(
     val locationName: String,
     val temperatureC: Int,
     val highC: Int,
     val lowC: Int,
     val condition: String,
-    val weatherCode: Int
+    val weatherCode: Int,
+    val hourlyForecast: List<HourlyWeatherPoint> = emptyList()
 )
 
 @Serializable
 private data class OpenMeteoResponse(
     val current_weather: CurrentWeatherDto? = null,
-    val daily: DailyWeatherDto? = null
+    val daily: DailyWeatherDto? = null,
+    val hourly: HourlyWeatherDto? = null
+)
+
+@Serializable
+private data class HourlyWeatherDto(
+    val time: List<String> = emptyList(),
+    val temperature_2m: List<Double> = emptyList(),
+    val precipitation_probability: List<Int> = emptyList(),
+    val weathercode: List<Int> = emptyList()
 )
 
 @Serializable
@@ -90,7 +107,8 @@ class WeatherService @Inject constructor(
 
             val urlStr = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=${location.latitude}&longitude=${location.longitude}" +
-                "&current_weather=true&daily=temperature_2m_max,temperature_2m_min&timezone=auto"
+                "&current_weather=true&daily=temperature_2m_max,temperature_2m_min" +
+                "&hourly=temperature_2m,precipitation_probability,weathercode&forecast_days=2&timezone=auto"
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10_000
@@ -108,6 +126,7 @@ class WeatherService @Inject constructor(
                 ?: current.temperature.roundToInt()
 
             val locationName = resolveLocationName(location.latitude, location.longitude)
+            val hourlyList = buildHourlyStrip(parsed.hourly, current.temperature.roundToInt(), current.weathercode)
 
             WeatherSummary(
                 locationName = locationName,
@@ -115,7 +134,30 @@ class WeatherService @Inject constructor(
                 highC = high,
                 lowC = low,
                 condition = wmoDescription(current.weathercode),
-                weatherCode = current.weathercode
+                weatherCode = current.weathercode,
+                hourlyForecast = hourlyList
+            )
+        }
+    }
+
+    private fun buildHourlyStrip(
+        hourly: HourlyWeatherDto?,
+        fallbackTemp: Int,
+        fallbackCode: Int
+    ): List<HourlyWeatherPoint> {
+        if (hourly == null || hourly.time.isEmpty()) return emptyList()
+        val nowHour = java.time.LocalDateTime.now()
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH"))
+        val startIdx = hourly.time.indexOfFirst { it.startsWith(nowHour) }.coerceAtLeast(0)
+        val offsets = listOf(0 to "Now", 3 to "+3h", 6 to "+6h", 9 to "+9h")
+        return offsets.mapNotNull { (offset, label) ->
+            val idx = startIdx + offset
+            if (idx >= hourly.time.size) return@mapNotNull null
+            HourlyWeatherPoint(
+                label = label,
+                tempC = hourly.temperature_2m.getOrNull(idx)?.roundToInt() ?: fallbackTemp,
+                rainChancePercent = hourly.precipitation_probability.getOrNull(idx) ?: 0,
+                weatherCode = hourly.weathercode.getOrNull(idx) ?: fallbackCode
             )
         }
     }

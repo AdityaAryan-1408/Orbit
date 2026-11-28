@@ -34,6 +34,9 @@ interface FocusDao {
     @Query("SELECT * FROM focus_sessions ORDER BY startedAtEpochMs DESC LIMIT 50")
     fun observeHistory(): Flow<List<FocusSessionEntity>>
 
+    @Query("SELECT * FROM focus_sessions ORDER BY startedAtEpochMs DESC")
+    suspend fun getAllSessions(): List<FocusSessionEntity>
+
     @Query("SELECT * FROM focus_sessions WHERE status IN ('RUNNING', 'PAUSED') ORDER BY startedAtEpochMs DESC LIMIT 1")
     suspend fun getActiveSession(): FocusSessionEntity?
 

@@ -67,7 +67,7 @@ data class NewsUiState(
 class TodayViewModel @Inject constructor(
     private val reminderRepository: ReminderRepository,
     private val plannerRepository: PlannerRepository,
-    notificationRepository: NotificationRepository,
+    private val notificationRepository: NotificationRepository,
     dailyBriefRepository: DailyBriefRepository,
     private val preferencesRepository: PreferencesRepository,
     private val widgetUpdater: NextRemindersWidgetUpdater,
@@ -239,6 +239,42 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch {
             notificationDao.markAllReadSince(sinceMs)
             loadSpecialBrief()
+        }
+    }
+
+    fun giveBriefFeedback(packageName: String, positive: Boolean) {
+        viewModelScope.launch {
+            val key = "brief_bias_$packageName"
+            val current = appMetadataDao.get(key)?.value?.toIntOrNull() ?: 0
+            val updated = (current + if (positive) 1 else -1).coerceIn(-5, 5)
+            appMetadataDao.upsert(
+                com.orbit.app.core.database.AppMetadataEntity(
+                    key = key,
+                    value = updated.toString(),
+                    updatedAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun muteNoisyApp(packageName: String, appName: String) {
+        viewModelScope.launch {
+            notificationRepository.setAppExcluded(packageName, appName, true)
+        }
+    }
+
+    fun markAppGroupRead(packageName: String) {
+        viewModelScope.launch {
+            notificationRepository.markGroupAsRead(packageName)
+        }
+    }
+
+    fun completeTopPriorityTask(taskId: Long) {
+        viewModelScope.launch {
+            val task = tasks.value.firstOrNull { it.id == taskId } ?: return@launch
+            if (!task.isCompleted) {
+                plannerRepository.toggleTask(task)
+            }
         }
     }
 
