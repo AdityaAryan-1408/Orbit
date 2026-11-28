@@ -287,9 +287,13 @@ fun WorkoutsScreen(
                                     Icon(
                                         imageVector = if (liveState.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                                         contentDescription = null,
+                                        tint = colors.accentText,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(if (liveState.isPaused) " Resume" else " Pause")
+                                    Text(
+                                        text = if (liveState.isPaused) " Resume" else " Pause",
+                                        color = colors.textPrimary
+                                    )
                                 }
                                 Button(
                                     onClick = onFinishLiveWorkout,
@@ -326,7 +330,7 @@ fun WorkoutsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(16.dp))
-                                        Text(type.label, style = MaterialTheme.typography.labelLarge)
+                                        Text(type.label, style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                                     }
                                 }
                             }
@@ -402,7 +406,7 @@ fun WorkoutsScreen(
                                 tint = colors.accentText,
                                 modifier = Modifier.size(16.dp)
                             )
-                            Text("+ ${type.label}", style = MaterialTheme.typography.labelLarge)
+                            Text("+ ${type.label}", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                         }
                     }
                 }
@@ -696,7 +700,11 @@ private fun AddWorkoutSheet(
                         selected = durationText == mins.toString(),
                         onClick = { durationText = mins.toString() }
                     ) {
-                        Text("${mins}m", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "${mins}m",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (durationText == mins.toString()) colors.accentText else colors.textPrimary
+                        )
                     }
                 }
             }
@@ -752,8 +760,13 @@ private fun AddWorkoutSheet(
                 shape = CircleShape,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("  Add Photos (${imagePaths.size})")
+                Icon(
+                    imageVector = Icons.Rounded.AddPhotoAlternate,
+                    contentDescription = null,
+                    tint = colors.accentText,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text("  Add Photos (${imagePaths.size})", color = colors.textPrimary)
             }
 
             if (imagePaths.isNotEmpty()) {

@@ -8,9 +8,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -64,9 +67,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -116,6 +127,7 @@ fun FocusScreen(
     var showDistractionSheet by remember { mutableStateOf(false) }
     var inspectedDate by remember { mutableStateOf<LocalDate?>(null) }
     var isAmbientMode by remember { mutableStateOf(false) }
+    var showBreakdownSheet by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         hasUsageAccess = viewModel.hasUsageAccess()
@@ -162,29 +174,55 @@ fun FocusScreen(
                     color = colors.textPrimary
                 )
                 if (!uiState.isRunning) {
-                    GlassChip(
-                        selected = false,
-                        onClick = { showDistractionSheet = true }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        GlassChip(
+                            selected = false,
+                            onClick = { showBreakdownSheet = true }
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = if (hasUsageAccess) colors.secondaryMint else colors.accentText,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (hasUsageAccess) {
-                                    "Distractions (${distractingPackages.size})"
-                                } else {
-                                    "Distraction check"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (hasUsageAccess) colors.secondaryMint else colors.accentText
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DonutLarge,
+                                    contentDescription = "Focus breakdown",
+                                    tint = colors.accentText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Total",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textPrimary
+                                )
+                            }
+                        }
+                        GlassChip(
+                            selected = false,
+                            onClick = { showDistractionSheet = true }
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = if (hasUsageAccess) colors.secondaryMint else colors.accentText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (hasUsageAccess) {
+                                        "Distractions (${distractingPackages.size})"
+                                    } else {
+                                        "Distraction check"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (hasUsageAccess) colors.secondaryMint else colors.accentText
+                                )
+                            }
                         }
                     }
                 }
@@ -787,6 +825,294 @@ fun FocusScreen(
             onTogglePlayPause = viewModel::togglePlayPause,
             onExitAmbient = { isAmbientMode = false }
         )
+    }
+
+    if (showBreakdownSheet) {
+        FocusBreakdownSheet(
+            sessions = history,
+            onDismiss = { showBreakdownSheet = false }
+        )
+    }
+}
+
+private enum class FocusBreakdownRange(val label: String) {
+    WEEK("This Week"),
+    MONTH("This Month"),
+    ALL("All Time")
+}
+
+private data class FocusTagSlice(
+    val tag: String,
+    val totalSeconds: Int,
+    val color: Color,
+    val startAngle: Float,
+    val sweepAngle: Float,
+    val sessions: List<FocusSessionEntity>
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FocusBreakdownSheet(
+    sessions: List<FocusSessionEntity>,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalOrbitColors.current
+    var range by remember { mutableStateOf(FocusBreakdownRange.ALL) }
+    val zone = remember { ZoneId.systemDefault() }
+    val today = remember { LocalDate.now(zone) }
+
+    val filteredSessions = remember(sessions, range) {
+        val cutoff = when (range) {
+            FocusBreakdownRange.WEEK -> today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
+            FocusBreakdownRange.MONTH -> today.minusDays(29).atStartOfDay(zone).toInstant().toEpochMilli()
+            FocusBreakdownRange.ALL -> 0L
+        }
+        sessions.filter { it.startedAtEpochMs >= cutoff && it.elapsedSeconds > 0 }
+    }
+
+    val palette = remember {
+        listOf(
+            Color(0xFFFF7A59), // Coral
+            Color(0xFF3DDAB4), // Mint
+            Color(0xFF6B9EFF), // Sky
+            Color(0xFFA78BFA), // Lavender
+            Color(0xFFF5B041), // Amber
+            Color(0xFFF472B6), // Rose
+            Color(0xFF2DD4BF), // Teal
+            Color(0xFF818CF8)  // Indigo
+        )
+    }
+
+    val totalSeconds = remember(filteredSessions) {
+        filteredSessions.sumOf { it.elapsedSeconds }
+    }
+
+    val slices = remember(filteredSessions, totalSeconds) {
+        if (totalSeconds <= 0) {
+            emptyList()
+        } else {
+            val grouped = filteredSessions.groupBy { it.label }
+                .entries
+                .sortedByDescending { entry -> entry.value.sumOf { it.elapsedSeconds } }
+            var currentAngle = -90f
+            grouped.mapIndexed { idx, (tag, tagSessions) ->
+                val sec = tagSessions.sumOf { it.elapsedSeconds }
+                val sweep = (sec.toFloat() / totalSeconds.toFloat()) * 360f
+                val slice = FocusTagSlice(
+                    tag = tag,
+                    totalSeconds = sec,
+                    color = palette[idx % palette.size],
+                    startAngle = currentAngle,
+                    sweepAngle = sweep,
+                    sessions = tagSessions.sortedByDescending { it.startedAtEpochMs }
+                )
+                currentAngle += sweep
+                slice
+            }
+        }
+    }
+
+    var selectedTag by remember(slices) { mutableStateOf(slices.firstOrNull()?.tag) }
+    val selectedSlice = slices.firstOrNull { it.tag == selectedTag } ?: slices.firstOrNull()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceBase,
+        contentColor = colors.textPrimary
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Text(
+                    text = "Focus Breakdown",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary
+                )
+            }
+
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FocusBreakdownRange.entries.forEach { r ->
+                        val selected = range == r
+                        GlassChip(selected = selected, onClick = { range = r }) {
+                            Text(
+                                text = r.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) colors.accentText else colors.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (slices.isEmpty()) {
+                item {
+                    GlassCard {
+                        Text(
+                            text = "No focus sessions recorded for this period yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+            } else {
+                item {
+                    val totalHours = totalSeconds / 3600
+                    val totalMins = (totalSeconds % 3600) / 60
+                    val totalText = if (totalHours > 0) "${totalHours}h ${totalMins}m" else "${totalMins}m"
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(210.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(slices) {
+                                        detectTapGestures { offset ->
+                                            val cx = size.width / 2f
+                                            val cy = size.height / 2f
+                                            val dx = offset.x - cx
+                                            val dy = offset.y - cy
+                                            val dist = hypot(dx, dy)
+                                            val outerR = minOf(size.width, size.height) / 2f
+                                            val innerR = outerR - 42.dp.toPx()
+                                            if (dist in innerR..outerR) {
+                                                var deg = (atan2(dy, dx) * (180.0 / PI)).toFloat()
+                                                // Normalize relative to -90 start
+                                                deg = ((deg + 90f) % 360f + 360f) % 360f
+                                                val hit = slices.firstOrNull { s ->
+                                                    val sStart = ((s.startAngle + 90f) % 360f + 360f) % 360f
+                                                    deg >= sStart && deg <= sStart + s.sweepAngle
+                                                }
+                                                if (hit != null) selectedTag = hit.tag
+                                            }
+                                        }
+                                    }
+                            ) {
+                                val strokePx = 28.dp.toPx()
+                                val inset = strokePx / 2f + 8.dp.toPx()
+                                val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                                val topLeft = Offset(inset, inset)
+                                slices.forEach { slice ->
+                                    val isSel = slice.tag == selectedSlice?.tag
+                                    drawArc(
+                                        color = slice.color,
+                                        startAngle = slice.startAngle,
+                                        sweepAngle = (slice.sweepAngle - 1.5f).coerceAtLeast(1f),
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(
+                                            width = if (isSel) strokePx + 6.dp.toPx() else strokePx,
+                                            cap = StrokeCap.Butt
+                                        )
+                                    )
+                                }
+                            }
+
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = totalText,
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "Total Focus",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        }
+
+                        // Color Legend (tap to inspect tag sessions)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            slices.forEach { slice ->
+                                val isSel = slice.tag == selectedSlice?.tag
+                                val h = slice.totalSeconds / 3600
+                                val m = (slice.totalSeconds % 3600) / 60
+                                val durLabel = if (h > 0) "${h}h ${m}m" else "${m}m"
+                                GlassChip(selected = isSel, onClick = { selectedTag = slice.tag }) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(slice.color)
+                                        )
+                                        Text(
+                                            text = "${slice.tag} • $durLabel",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isSel) colors.accentText else colors.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (selectedSlice != null) {
+                    item {
+                        Text(
+                            text = "${selectedSlice.tag} Sessions (${selectedSlice.sessions.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                    }
+                    items(selectedSlice.sessions, key = { it.id }) { s ->
+                        val startZdt = Instant.ofEpochMilli(s.startedAtEpochMs).atZone(zone)
+                        val endZdt = Instant.ofEpochMilli(s.endedAtEpochMs ?: (s.startedAtEpochMs + s.elapsedSeconds * 1000L)).atZone(zone)
+                        val dateFmt = DateTimeFormatter.ofPattern("MMM d")
+                        val timeFmt = DateTimeFormatter.ofPattern("h:mm a")
+                        val mins = (s.elapsedSeconds / 60).coerceAtLeast(1)
+                        val statusLabel = if (s.status == FocusSessionStatus.COMPLETED) "Completed" else "Ended early"
+
+                        GlassCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "${startZdt.format(dateFmt)} • ${startZdt.format(timeFmt)} → ${endZdt.format(timeFmt)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = statusLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (s.status == FocusSessionStatus.COMPLETED) colors.secondaryMint else MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                Text(
+                                    text = "${mins}m",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = selectedSlice.color
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
