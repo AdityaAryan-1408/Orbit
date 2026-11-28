@@ -42,6 +42,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.orbit.app.core.alarm.ScheduledTasksReceiver
 import com.orbit.app.core.datastore.AppearanceSettings
 import com.orbit.app.core.designsystem.components.FloatingPillNav
 import com.orbit.app.core.designsystem.components.GlassCard
@@ -53,6 +54,7 @@ import com.orbit.app.feature.activity.ActivityScreen
 import com.orbit.app.feature.activity.ActivityViewModel
 import com.orbit.app.feature.ai.AskOrbitSheet
 import com.orbit.app.feature.brief.DailyBriefSheet
+import com.orbit.app.feature.brief.SpecialBriefSheet
 import com.orbit.app.feature.focus.FocusScreen
 import com.orbit.app.feature.focus.FocusViewModel
 import com.orbit.app.feature.inbox.InboxScreen
@@ -118,12 +120,14 @@ fun OrbitRootScaffold(
     val newsState by todayViewModel.newsState.collectAsStateWithLifecycle()
     val aiLoading by todayViewModel.aiLoading.collectAsStateWithLifecycle()
     val aiResponse by todayViewModel.aiResponse.collectAsStateWithLifecycle()
+    val specialBriefState by todayViewModel.specialBriefState.collectAsStateWithLifecycle()
     val backupMessage by settingsViewModel.backupMessage.collectAsStateWithLifecycle()
     val groqTestMessage by settingsViewModel.groqTestMessage.collectAsStateWithLifecycle()
 
     var showQuickAdd by remember { mutableStateOf(false) }
     var showReliabilityCheck by remember { mutableStateOf(false) }
     var showDailyBrief by remember { mutableStateOf(false) }
+    var showSpecialBrief by remember { mutableStateOf(false) }
     var showAssistant by remember { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
 
@@ -150,6 +154,11 @@ fun OrbitRootScaffold(
             WorkoutRepository.ROUTE_DAILY_BRIEF -> {
                 todayViewModel.loadSavedBriefSummary()
                 showDailyBrief = true
+                onConsumePendingRoute()
+            }
+            ScheduledTasksReceiver.ROUTE_SPECIAL_BRIEF -> {
+                todayViewModel.loadSpecialBrief()
+                showSpecialBrief = true
                 onConsumePendingRoute()
             }
             WorkoutRepository.ROUTE_WORKOUTS -> {
@@ -452,9 +461,23 @@ fun OrbitRootScaffold(
             onToggleNewsRegion = todayViewModel::toggleBriefNewsRegion,
             onGenerateAiBrief = { todayViewModel.askOrbit("Summarize my daily brief and priorities concisely.") },
             onCatchMeUp = todayViewModel::catchMeUpUnread,
+            onOpenSpecialBrief = {
+                showDailyBrief = false
+                todayViewModel.loadSpecialBrief()
+                showSpecialBrief = true
+            },
             onPeriodChange = todayViewModel::setBriefPeriodHours,
             onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
             onDismiss = { showDailyBrief = false }
+        )
+    }
+
+    if (showSpecialBrief) {
+        SpecialBriefSheet(
+            state = specialBriefState,
+            onMarkAllSeen = todayViewModel::markSpecialBriefSeen,
+            onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
+            onDismiss = { showSpecialBrief = false }
         )
     }
 

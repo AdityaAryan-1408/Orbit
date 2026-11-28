@@ -13,13 +13,17 @@ import androidx.core.content.ContextCompat
 import com.orbit.app.MainActivity
 import com.orbit.app.R
 import com.orbit.app.core.ai.OrbitAiRepository
+import com.orbit.app.core.brief.DailyBriefRepository
 import com.orbit.app.core.database.AppMetadataDao
 import com.orbit.app.core.database.AppMetadataEntity
+import com.orbit.app.core.database.NotificationDao
+import com.orbit.app.core.datastore.PreferencesRepository
 import com.orbit.app.core.workouts.WorkoutRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -31,6 +35,9 @@ import javax.inject.Inject
 class ScheduledTasksReceiver : BroadcastReceiver() {
 
     @Inject lateinit var orbitAiRepository: OrbitAiRepository
+    @Inject lateinit var dailyBriefRepository: DailyBriefRepository
+    @Inject lateinit var notificationDao: NotificationDao
+    @Inject lateinit var preferencesRepository: PreferencesRepository
     @Inject lateinit var appMetadataDao: AppMetadataDao
     @Inject lateinit var workoutRepository: WorkoutRepository
     @Inject lateinit var scheduledNotifier: OrbitScheduledNotifier
@@ -54,6 +61,7 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
                             isMorning = true,
                             sinceEpochMs = sinceTenPm,
                             periodHoursLabel = 10,
+                            windowLabel = "Overnight • 10 PM – 8 AM",
                             prompt = "Give me a crisp 8 AM morning briefing summarizing notifications received overnight since 10 PM last night, plus today's priorities and upcoming reminders."
                         )
                         scheduledNotifier.scheduleDailyTask(
@@ -74,6 +82,7 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
                             isMorning = false,
                             sinceEpochMs = sinceEightAm,
                             periodHoursLabel = 14,
+                            windowLabel = "Daytime • 8 AM – 10 PM",
                             prompt = "Give me a concise 10 PM evening wrap-up summarizing notifications received today since 8 AM, plus pending tasks and tomorrow morning's upcoming reminders."
                         )
                         scheduledNotifier.scheduleDailyTask(
@@ -81,6 +90,15 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
                             OrbitScheduledNotifier.REQ_NIGHT_BRIEF,
                             LocalTime.of(22, 0)
                         )
+                    }
+                    ACTION_MARK_ALL_SEEN -> {
+                        val sinceMs = intent.getLongExtra(EXTRA_SINCE_MS, 0L)
+                        val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, 9101)
+                        if (sinceMs > 0L) {
+                            notificationDao.markAllReadSince(sinceMs)
+                        }
+                        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        manager.cancel(notifId)
                     }
                     ACTION_WORKOUT_STREAK_CHECK -> {
                         handleWorkoutStreakCheck(context)
@@ -102,43 +120,83 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
         isMorning: Boolean,
         sinceEpochMs: Long,
         periodHoursLabel: Int,
+        windowLabel: String,
         prompt: String
     ) {
+        val now = System.currentTimeMillis()
+        val snapshot = dailyBriefRepository.buildSnapshotSince(sinceEpochMs, periodHoursLabel)
         val response = orbitAiRepository.ask(
             prompt = prompt,
             sinceEpochMs = sinceEpochMs,
             periodHoursLabel = periodHoursLabel
         )
-        val now = System.currentTimeMillis()
+        val accentColor = preferencesRepository.appearanceSettings.first().effectiveSeedArgb.toInt()
+
         appMetadataDao.upsert(AppMetadataEntity(KEY_BRIEF_SUMMARY, response.answer, now))
         appMetadataDao.upsert(AppMetadataEntity(KEY_BRIEF_PROVIDER, response.source.name, now))
+        appMetadataDao.upsert(AppMetadataEntity(KEY_BRIEF_WINDOW_LABEL, windowLabel, now))
+        appMetadataDao.upsert(AppMetadataEntity(KEY_BRIEF_SINCE_MS, sinceEpochMs.toString(), now))
+        appMetadataDao.upsert(AppMetadataEntity(KEY_BRIEF_UNTIL_MS, now.toString(), now))
 
         if (!canPostNotifications(context)) return
 
+        val notifId = if (isMorning) 9101 else 9102
         val openIntent = PendingIntent.getActivity(
             context,
-            if (isMorning) 9101 else 9102,
+            notifId,
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(WorkoutRepository.EXTRA_OPEN_ROUTE, WorkoutRepository.ROUTE_DAILY_BRIEF)
+                putExtra(WorkoutRepository.EXTRA_OPEN_ROUTE, ROUTE_SPECIAL_BRIEF)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (isMorning) "Morning Brief • 8:00 AM" else "Night Brief • 10:00 PM"
-        val plainText = stripMarkdown(response.answer)
-        val preview = plainText.replace("\n", " ").take(180)
+        val markSeenIntent = PendingIntent.getBroadcast(
+            context,
+            notifId + 100,
+            Intent(context, ScheduledTasksReceiver::class.java).apply {
+                action = ACTION_MARK_ALL_SEEN
+                putExtra(EXTRA_SINCE_MS, sinceEpochMs)
+                putExtra(EXTRA_NOTIF_ID, notifId)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (isMorning) "Morning Brief • 10 PM – 8 AM" else "Night Brief • 8 AM – 10 PM"
+        val collapsedLine = if (snapshot.totalNotifications == 0) {
+            "All quiet • ${snapshot.pendingTasksCount} tasks pending"
+        } else {
+            "${snapshot.totalNotifications} notifications • ${snapshot.unreadNotifications} unread"
+        }
+
+        val inboxStyle = NotificationCompat.InboxStyle()
+            .setBigContentTitle(title)
+            .setSummaryText(stripMarkdown(response.answer).replace("\n", " ").take(90))
+
+        if (snapshot.appGroupSummaries.isEmpty()) {
+            inboxStyle.addLine("No new notifications in this window.")
+        } else {
+            snapshot.appGroupSummaries.take(5).forEach { g ->
+                val snippet = g.latestTitle.take(36)
+                inboxStyle.addLine("${g.appName} (${g.totalCount}) — $snippet")
+            }
+        }
+
         val notification = NotificationCompat.Builder(context, OrbitNotificationChannels.CHANNEL_DAILY_BRIEF)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText(preview)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(plainText))
+            .setContentText(collapsedLine)
+            .setColor(accentColor)
+            .setStyle(inboxStyle)
+            .setSortKey("0")
             .setContentIntent(openIntent)
+            .addAction(0, "Open Brief", openIntent)
+            .addAction(0, "Mark All Seen", markSeenIntent)
             .setAutoCancel(true)
             .build()
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(if (isMorning) 9101 else 9102, notification)
+        manager.notify(notifId, notification)
     }
 
     private suspend fun handleWorkoutStreakCheck(context: Context) {
@@ -191,9 +249,17 @@ class ScheduledTasksReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_MORNING_BRIEF = "com.orbit.app.ACTION_MORNING_BRIEF"
         const val ACTION_NIGHT_BRIEF = "com.orbit.app.ACTION_NIGHT_BRIEF"
+        const val ACTION_MARK_ALL_SEEN = "com.orbit.app.ACTION_MARK_ALL_SEEN"
         const val ACTION_WORKOUT_STREAK_CHECK = "com.orbit.app.ACTION_WORKOUT_STREAK_CHECK"
+
+        const val EXTRA_SINCE_MS = "brief_since_ms"
+        const val EXTRA_NOTIF_ID = "brief_notif_id"
+        const val ROUTE_SPECIAL_BRIEF = "special_brief"
 
         const val KEY_BRIEF_SUMMARY = "latest_scheduled_brief_summary"
         const val KEY_BRIEF_PROVIDER = "latest_scheduled_brief_provider"
+        const val KEY_BRIEF_WINDOW_LABEL = "latest_scheduled_brief_window"
+        const val KEY_BRIEF_SINCE_MS = "latest_scheduled_brief_since_ms"
+        const val KEY_BRIEF_UNTIL_MS = "latest_scheduled_brief_until_ms"
     }
 }

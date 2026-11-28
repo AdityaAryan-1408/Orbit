@@ -18,6 +18,7 @@ import com.orbit.app.core.brief.WeatherSummary
 import com.orbit.app.core.database.AppMetadataDao
 import com.orbit.app.core.database.HabitCategory
 import com.orbit.app.core.database.HabitEntity
+import com.orbit.app.core.database.NotificationDao
 import com.orbit.app.core.database.RecurrenceType
 import com.orbit.app.core.database.ReminderEntity
 import com.orbit.app.core.database.SnoozeChallengeType
@@ -26,6 +27,8 @@ import com.orbit.app.core.datastore.PreferencesRepository
 import com.orbit.app.core.notifications.NotificationRepository
 import com.orbit.app.core.planner.HabitWithProgress
 import com.orbit.app.core.planner.PlannerRepository
+import com.orbit.app.feature.brief.SpecialBriefGroup
+import com.orbit.app.feature.brief.SpecialBriefUiState
 import com.orbit.app.widget.NextRemindersWidgetUpdater
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -72,7 +75,8 @@ class TodayViewModel @Inject constructor(
     private val naturalLanguageQuickAdd: NaturalLanguageQuickAdd,
     private val weatherService: WeatherService,
     private val newsService: NewsService,
-    private val appMetadataDao: AppMetadataDao
+    private val appMetadataDao: AppMetadataDao,
+    private val notificationDao: NotificationDao
 ) : ViewModel() {
 
     private val _weatherState = MutableStateFlow(WeatherUiState())
@@ -86,6 +90,9 @@ class TodayViewModel @Inject constructor(
 
     private val _aiResponse = MutableStateFlow<OrbitAiResponse?>(null)
     val aiResponse: StateFlow<OrbitAiResponse?> = _aiResponse.asStateFlow()
+
+    private val _specialBriefState = MutableStateFlow(SpecialBriefUiState())
+    val specialBriefState: StateFlow<SpecialBriefUiState> = _specialBriefState.asStateFlow()
 
     private val _selectedDate = MutableStateFlow(LocalDate.now())
     val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
@@ -171,6 +178,67 @@ class TodayViewModel @Inject constructor(
                     source = source
                 )
             }
+        }
+    }
+
+    fun loadSpecialBrief() {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            val nowTime = java.time.LocalTime.now(zone)
+            val defaultSince = if (nowTime.hour >= 8) {
+                java.time.ZonedDateTime.of(LocalDate.now(zone), java.time.LocalTime.of(8, 0), zone)
+                    .toInstant().toEpochMilli()
+            } else {
+                java.time.ZonedDateTime.of(LocalDate.now(zone).minusDays(1), java.time.LocalTime.of(22, 0), zone)
+                    .toInstant().toEpochMilli()
+            }
+            val defaultLabel = if (nowTime.hour >= 8) "Daytime • Since 8 AM" else "Overnight • Since 10 PM"
+
+            val summary = appMetadataDao.get(ScheduledTasksReceiver.KEY_BRIEF_SUMMARY)?.value.orEmpty()
+            val sourceName = appMetadataDao.get(ScheduledTasksReceiver.KEY_BRIEF_PROVIDER)?.value
+            val source = runCatching { sourceName?.let { OrbitAiSource.valueOf(it) } }.getOrNull()
+                ?: OrbitAiSource.ON_DEVICE
+            val windowLabel = appMetadataDao.get(ScheduledTasksReceiver.KEY_BRIEF_WINDOW_LABEL)?.value
+                ?: defaultLabel
+            val sinceMs = appMetadataDao.get(ScheduledTasksReceiver.KEY_BRIEF_SINCE_MS)?.value?.toLongOrNull()
+                ?: defaultSince
+            val untilMs = appMetadataDao.get(ScheduledTasksReceiver.KEY_BRIEF_UNTIL_MS)?.value?.toLongOrNull()
+                ?: now
+
+            val items = notificationDao.getBetween(sinceMs, maxOf(untilMs, now))
+            val groups = items.groupBy { it.packageName }.map { (pkg, list) ->
+                val sorted = list.sortedByDescending { it.postedAtEpochMs }
+                SpecialBriefGroup(
+                    packageName = pkg,
+                    appName = sorted.first().appName,
+                    items = sorted,
+                    unreadCount = sorted.count { !it.isRead },
+                    isImportant = sorted.any { it.isImportant }
+                )
+            }.sortedWith(
+                compareByDescending<SpecialBriefGroup> { it.isImportant }
+                    .thenByDescending { it.items.first().postedAtEpochMs }
+            )
+
+            _specialBriefState.value = SpecialBriefUiState(
+                windowLabel = windowLabel,
+                sinceEpochMs = sinceMs,
+                totalCount = items.size,
+                unreadCount = items.count { !it.isRead },
+                aiSummary = summary,
+                aiSource = source,
+                groups = groups
+            )
+        }
+    }
+
+    fun markSpecialBriefSeen() {
+        val sinceMs = _specialBriefState.value.sinceEpochMs
+        if (sinceMs <= 0L) return
+        viewModelScope.launch {
+            notificationDao.markAllReadSince(sinceMs)
+            loadSpecialBrief()
         }
     }
 

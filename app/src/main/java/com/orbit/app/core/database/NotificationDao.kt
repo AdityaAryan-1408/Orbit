@@ -28,6 +28,18 @@ interface NotificationDao {
     )
     suspend fun getSince(sinceEpochMs: Long): List<CapturedNotificationEntity>
 
+    @Query(
+        """
+        SELECT * FROM captured_notifications
+        WHERE isArchived = 0 AND postedAtEpochMs >= :sinceEpochMs AND postedAtEpochMs <= :untilEpochMs
+        ORDER BY postedAtEpochMs DESC
+        """
+    )
+    suspend fun getBetween(sinceEpochMs: Long, untilEpochMs: Long): List<CapturedNotificationEntity>
+
+    @Query("UPDATE captured_notifications SET isRead = 1 WHERE postedAtEpochMs >= :sinceEpochMs")
+    suspend fun markAllReadSince(sinceEpochMs: Long)
+
     @Query("SELECT COUNT(*) FROM captured_notifications WHERE isArchived = 0 AND isRead = 0")
     fun observeActiveCount(): Flow<Int>
 

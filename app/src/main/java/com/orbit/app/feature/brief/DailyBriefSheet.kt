@@ -115,6 +115,7 @@ fun DailyBriefSheet(
     onToggleNewsRegion: (String) -> Unit,
     onGenerateAiBrief: () -> Unit,
     onCatchMeUp: () -> Unit,
+    onOpenSpecialBrief: () -> Unit = {},
     onPeriodChange: (Int) -> Unit,
     onOpenInbox: () -> Unit,
     onDismiss: () -> Unit
@@ -258,11 +259,21 @@ fun DailyBriefSheet(
                 }
             }
 
-            // Period selector
+            // Period selector + Scheduled Digest trigger
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                GlassChip(
+                    selected = true,
+                    onClick = onOpenSpecialBrief
+                ) {
+                    Text(
+                        text = "Scheduled Digest",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.accentText
+                    )
+                }
                 listOf(6, 12, 24, 48).forEach { hours ->
                     val selected = snapshot.periodHours == hours
                     GlassChip(
