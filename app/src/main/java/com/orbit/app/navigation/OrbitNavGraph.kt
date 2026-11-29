@@ -240,6 +240,8 @@ fun OrbitRootScaffold(
                         onDeleteTask = todayViewModel::deleteTask,
                         onToggleReminder = todayViewModel::toggleReminder,
                         onDeleteReminder = todayViewModel::deleteReminder,
+                        onUpdateReminder = todayViewModel::updateReminder,
+                        onBumpReminderMinutes = todayViewModel::bumpReminderMinutes,
                         onOpenReliabilityCheck = { showReliabilityCheck = true },
                         onOpenInbox = { navController.navigate(OrbitRoute.Inbox) },
                         onOpenDailyBrief = { showDailyBrief = true },

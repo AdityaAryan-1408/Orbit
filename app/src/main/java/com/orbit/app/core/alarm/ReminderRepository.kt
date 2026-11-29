@@ -83,6 +83,27 @@ class ReminderRepository @Inject constructor(
         widgetUpdater.requestUpdate()
     }
 
+    suspend fun updateReminder(updated: ReminderEntity) {
+        reminderDao.update(updated)
+        if (updated.isEnabled) {
+            alarmScheduler.schedule(updated)
+        } else {
+            alarmScheduler.cancel(updated.id)
+        }
+        widgetUpdater.requestUpdate()
+    }
+
+    suspend fun bumpReminderMinutes(reminder: ReminderEntity, addMinutes: Int) {
+        val base = maxOf(System.currentTimeMillis(), reminder.triggerAtEpochMs)
+        val nextTrigger = base + addMinutes * 60_000L
+        updateReminder(
+            reminder.copy(
+                triggerAtEpochMs = nextTrigger,
+                isEnabled = true
+            )
+        )
+    }
+
     suspend fun rescheduleAllEnabled() {
         val now = System.currentTimeMillis()
         val enabled = reminderDao.getEnabledReminders()

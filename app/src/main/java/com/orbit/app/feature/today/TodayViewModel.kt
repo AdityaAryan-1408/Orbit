@@ -384,6 +384,18 @@ class TodayViewModel @Inject constructor(
         }
     }
 
+    fun updateReminder(updated: ReminderEntity) {
+        viewModelScope.launch {
+            reminderRepository.updateReminder(updated)
+        }
+    }
+
+    fun bumpReminderMinutes(reminder: ReminderEntity, addMinutes: Int) {
+        viewModelScope.launch {
+            reminderRepository.bumpReminderMinutes(reminder, addMinutes)
+        }
+    }
+
     suspend fun parseQuickAdd(input: String): ParsedQuickAdd =
         naturalLanguageQuickAdd.parse(input)
 
