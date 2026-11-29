@@ -60,6 +60,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -1236,6 +1238,11 @@ private fun FocusAmbientOverlay(
     onExitAmbient: () -> Unit
 ) {
     val colors = LocalOrbitColors.current
+    val view = LocalView.current
+    DisposableEffect(view, isRunning) {
+        view.keepScreenOn = isRunning
+        onDispose { view.keepScreenOn = false }
+    }
     var showControls by remember { mutableStateOf(false) }
     val pulse by rememberInfiniteTransition(label = "ambientPulse").animateFloat(
         initialValue = 0.94f,
