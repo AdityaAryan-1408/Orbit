@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.orbit.app.MainActivity
 import com.orbit.app.R
 import com.orbit.app.core.alarm.OrbitNotificationChannels
+import com.orbit.app.core.database.RoutePoint
 import com.orbit.app.core.database.WorkoutDao
 import com.orbit.app.core.database.WorkoutEntity
 import com.orbit.app.core.database.WorkoutType
@@ -22,9 +23,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -45,6 +50,26 @@ data class WorkoutStreakStats(
     val weeklyActiveDays: List<Boolean> = List(7) { false }
 )
 
+data class LiveTrackingDraft(
+    val type: WorkoutType,
+    val durationMinutes: Int,
+    val distanceKm: Double,
+    val calories: Int,
+    val routePointsJson: String,
+    val avgPaceMinPerKm: Double?
+)
+
+data class LiveTrackingState(
+    val isActive: Boolean = false,
+    val isPaused: Boolean = false,
+    val type: WorkoutType = WorkoutType.WALKING,
+    val elapsedSeconds: Int = 0,
+    val distanceKm: Double = 0.0,
+    val estimatedCalories: Int = 0,
+    val routePoints: List<RoutePoint> = emptyList(),
+    val finishedDraft: LiveTrackingDraft? = null
+)
+
 enum class WorkoutControlCommand {
     PAUSE,
     RESUME,
@@ -59,8 +84,88 @@ class WorkoutRepository @Inject constructor(
     private val _controlCommands = MutableSharedFlow<WorkoutControlCommand>(extraBufferCapacity = 8)
     val controlCommands: SharedFlow<WorkoutControlCommand> = _controlCommands.asSharedFlow()
 
+    private val _liveTrackingState = MutableStateFlow(LiveTrackingState())
+    val liveTrackingState: StateFlow<LiveTrackingState> = _liveTrackingState.asStateFlow()
+
     fun emitControlCommand(command: WorkoutControlCommand) {
         _controlCommands.tryEmit(command)
+    }
+
+    fun beginLiveTracking(type: WorkoutType) {
+        _liveTrackingState.value = LiveTrackingState(
+            isActive = true,
+            isPaused = false,
+            type = type,
+            elapsedSeconds = 0,
+            distanceKm = 0.0,
+            estimatedCalories = 0,
+            routePoints = emptyList()
+        )
+    }
+
+    fun setLivePaused(paused: Boolean) {
+        _liveTrackingState.update { if (it.isActive) it.copy(isPaused = paused) else it }
+    }
+
+    fun appendRoutePoint(point: RoutePoint) {
+        _liveTrackingState.update { state ->
+            if (!state.isActive || state.isPaused) return@update state
+            val prev = state.routePoints.lastOrNull()
+            if (prev != null && !WorkoutMetrics.isRealisticSegment(prev, point, state.type)) {
+                return@update state
+            }
+            val addedKm = if (prev != null) {
+                WorkoutMetrics.haversineMeters(prev.lat, prev.lng, point.lat, point.lng) / 1000.0
+            } else {
+                0.0
+            }
+            state.copy(
+                distanceKm = state.distanceKm + addedKm,
+                routePoints = state.routePoints + point
+            )
+        }
+    }
+
+    fun tickLiveSecond(weightKg: Float, heightCm: Float): LiveTrackingState {
+        var latest = _liveTrackingState.value
+        _liveTrackingState.update { state ->
+            if (!state.isActive || state.isPaused) {
+                latest = state
+                return@update state
+            }
+            val nextSec = state.elapsedSeconds + 1
+            val cals = WorkoutMetrics.estimateCalories(
+                type = state.type,
+                durationSeconds = nextSec,
+                weightKg = weightKg,
+                heightCm = heightCm,
+                distanceKm = state.distanceKm
+            )
+            latest = state.copy(elapsedSeconds = nextSec, estimatedCalories = cals)
+            latest
+        }
+        return latest
+    }
+
+    fun finishLiveTracking() {
+        _liveTrackingState.update { state ->
+            if (!state.isActive) return@update state
+            val mins = ((state.elapsedSeconds + 30) / 60).coerceAtLeast(1)
+            val pace = WorkoutMetrics.computeAvgPaceMinPerKm(state.elapsedSeconds, state.distanceKm)
+            val draft = LiveTrackingDraft(
+                type = state.type,
+                durationMinutes = mins,
+                distanceKm = state.distanceKm,
+                calories = state.estimatedCalories,
+                routePointsJson = WorkoutEntity.encodeRoutePoints(state.routePoints),
+                avgPaceMinPerKm = pace
+            )
+            LiveTrackingState(isActive = false, finishedDraft = draft)
+        }
+    }
+
+    fun consumeFinishedDraft() {
+        _liveTrackingState.update { it.copy(finishedDraft = null) }
     }
 
     val workouts: Flow<List<WorkoutEntity>> = workoutDao.observeAll()
@@ -77,8 +182,13 @@ class WorkoutRepository @Inject constructor(
         calories: Int?,
         notes: String,
         imagePaths: List<String>,
-        date: LocalDate = LocalDate.now()
+        date: LocalDate = LocalDate.now(),
+        routePointsJson: String = "",
+        avgPaceMinPerKm: Double? = null
     ): WorkoutStreakStats {
+        val computedPace = avgPaceMinPerKm ?: distanceKm?.let {
+            WorkoutMetrics.computeAvgPaceMinPerKm(durationMinutes * 60, it)
+        }
         val entity = WorkoutEntity(
             type = type,
             title = title.trim().ifBlank { type.label },
@@ -87,7 +197,9 @@ class WorkoutRepository @Inject constructor(
             calories = calories?.takeIf { it > 0 },
             notes = notes.trim(),
             imagePathsCsv = imagePaths.joinToString("|"),
-            dateEpochDay = date.toEpochDay()
+            dateEpochDay = date.toEpochDay(),
+            routePointsJson = routePointsJson,
+            avgPaceMinPerKm = computedPace
         )
         workoutDao.insert(entity)
 

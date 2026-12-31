@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -50,6 +51,8 @@ class PreferencesRepository @Inject constructor(
         val DISTRACTING_PACKAGES = stringSetPreferencesKey("distracting_packages")
         val CUSTOM_BACKDROP_PATH = stringPreferencesKey("custom_backdrop_path")
         val PURE_OLED_DARK = booleanPreferencesKey("pure_oled_dark")
+        val USER_WEIGHT_KG = floatPreferencesKey("user_weight_kg")
+        val USER_HEIGHT_CM = floatPreferencesKey("user_height_cm")
     }
 
     val appearanceSettings: Flow<AppearanceSettings> = context.orbitDataStore.data
@@ -86,7 +89,9 @@ class PreferencesRepository @Inject constructor(
                     ?: setOf("Deep Work", "Writing", "Study", "Reading"),
                 distractingPackages = prefs[Keys.DISTRACTING_PACKAGES] ?: emptySet(),
                 customBackdropPath = prefs[Keys.CUSTOM_BACKDROP_PATH],
-                pureOledDark = prefs[Keys.PURE_OLED_DARK] ?: false
+                pureOledDark = prefs[Keys.PURE_OLED_DARK] ?: false,
+                userWeightKg = prefs[Keys.USER_WEIGHT_KG] ?: 70f,
+                userHeightCm = prefs[Keys.USER_HEIGHT_CM] ?: 170f
             )
         }
 
@@ -224,5 +229,13 @@ class PreferencesRepository @Inject constructor(
 
     suspend fun setPureOledDark(enabled: Boolean) {
         context.orbitDataStore.edit { it[Keys.PURE_OLED_DARK] = enabled }
+    }
+
+    suspend fun setUserWeightKg(weightKg: Float) {
+        context.orbitDataStore.edit { it[Keys.USER_WEIGHT_KG] = weightKg.coerceIn(25f, 250f) }
+    }
+
+    suspend fun setUserHeightCm(heightCm: Float) {
+        context.orbitDataStore.edit { it[Keys.USER_HEIGHT_CM] = heightCm.coerceIn(100f, 240f) }
     }
 }

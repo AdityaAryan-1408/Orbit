@@ -1,25 +1,23 @@
 package com.orbit.app.feature.workouts
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.orbit.app.core.database.RoutePoint
 import com.orbit.app.core.database.WorkoutEntity
 import com.orbit.app.core.database.WorkoutType
 import com.orbit.app.core.datastore.PreferencesRepository
-import com.orbit.app.core.workouts.WorkoutControlCommand
-import com.orbit.app.core.workouts.WorkoutLiveUpdateManager
+import com.orbit.app.core.workouts.LiveTrackingDraft
 import com.orbit.app.core.workouts.WorkoutRepository
 import com.orbit.app.core.workouts.WorkoutStreakStats
+import com.orbit.app.core.workouts.WorkoutTrackingService
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
@@ -29,14 +27,16 @@ data class LiveWorkoutState(
     val isPaused: Boolean = false,
     val type: WorkoutType = WorkoutType.WALKING,
     val elapsedSeconds: Int = 0,
-    val finishedDraftMinutes: Int? = null,
-    val finishedDraftType: WorkoutType? = null
+    val distanceKm: Double = 0.0,
+    val estimatedCalories: Int = 0,
+    val routePoints: List<RoutePoint> = emptyList(),
+    val finishedDraft: LiveTrackingDraft? = null
 )
 
 @HiltViewModel
 class WorkoutsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val workoutRepository: WorkoutRepository,
-    private val workoutLiveUpdateManager: WorkoutLiveUpdateManager,
     private val preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
@@ -52,90 +52,62 @@ class WorkoutsViewModel @Inject constructor(
         initialValue = WorkoutStreakStats()
     )
 
-    private val _liveState = MutableStateFlow(LiveWorkoutState())
-    val liveState: StateFlow<LiveWorkoutState> = _liveState.asStateFlow()
+    val userWeightKg: StateFlow<Float> = preferencesRepository.appearanceSettings
+        .map { it.userWeightKg }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 70f)
 
-    private var liveTickerJob: Job? = null
+    val userHeightCm: StateFlow<Float> = preferencesRepository.appearanceSettings
+        .map { it.userHeightCm }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 170f)
 
-    init {
-        viewModelScope.launch {
-            workoutRepository.controlCommands.collect { cmd ->
-                when (cmd) {
-                    WorkoutControlCommand.PAUSE -> if (_liveState.value.isActive && !_liveState.value.isPaused) toggleLivePause()
-                    WorkoutControlCommand.RESUME -> if (_liveState.value.isActive && _liveState.value.isPaused) toggleLivePause()
-                    WorkoutControlCommand.FINISH -> if (_liveState.value.isActive) finishLiveWorkout()
-                }
-            }
+    val liveState: StateFlow<LiveWorkoutState> = workoutRepository.liveTrackingState
+        .map { s ->
+            LiveWorkoutState(
+                isActive = s.isActive,
+                isPaused = s.isPaused,
+                type = s.type,
+                elapsedSeconds = s.elapsedSeconds,
+                distanceKm = s.distanceKm,
+                estimatedCalories = s.estimatedCalories,
+                routePoints = s.routePoints,
+                finishedDraft = s.finishedDraft
+            )
         }
-    }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LiveWorkoutState()
+        )
 
     fun startLiveWorkout(type: WorkoutType) {
-        liveTickerJob?.cancel()
-        _liveState.value = LiveWorkoutState(
-            isActive = true,
-            isPaused = false,
-            type = type,
-            elapsedSeconds = 0
-        )
-        viewModelScope.launch {
-            val accent = preferencesRepository.appearanceSettings.first().effectiveSeedArgb
-            workoutLiveUpdateManager.showOrUpdate(type, 0, isPaused = false, accentColorArgb = accent)
-        }
-        startLiveTicker()
+        WorkoutTrackingService.start(context, type)
     }
 
     fun toggleLivePause() {
-        val current = _liveState.value
+        val current = workoutRepository.liveTrackingState.value
         if (!current.isActive) return
-        val nextPaused = !current.isPaused
-        _liveState.update { it.copy(isPaused = nextPaused) }
-        if (nextPaused) {
-            liveTickerJob?.cancel()
+        val action = if (current.isPaused) {
+            WorkoutTrackingService.ACTION_RESUME
         } else {
-            startLiveTicker()
+            WorkoutTrackingService.ACTION_PAUSE
         }
-        viewModelScope.launch {
-            val accent = preferencesRepository.appearanceSettings.first().effectiveSeedArgb
-            workoutLiveUpdateManager.showOrUpdate(
-                type = current.type,
-                elapsedSeconds = current.elapsedSeconds,
-                isPaused = nextPaused,
-                accentColorArgb = accent
-            )
-        }
+        WorkoutTrackingService.sendAction(context, action)
     }
 
     fun finishLiveWorkout() {
-        val current = _liveState.value
+        val current = workoutRepository.liveTrackingState.value
         if (!current.isActive) return
-        liveTickerJob?.cancel()
-        workoutLiveUpdateManager.cancel()
-        val mins = ((current.elapsedSeconds + 30) / 60).coerceAtLeast(1)
-        _liveState.value = LiveWorkoutState(
-            isActive = false,
-            finishedDraftMinutes = mins,
-            finishedDraftType = current.type
-        )
+        WorkoutTrackingService.sendAction(context, WorkoutTrackingService.ACTION_FINISH)
     }
 
     fun consumeFinishedDraft() {
-        _liveState.update { it.copy(finishedDraftMinutes = null, finishedDraftType = null) }
+        workoutRepository.consumeFinishedDraft()
     }
 
-    private fun startLiveTicker() {
-        liveTickerJob?.cancel()
-        liveTickerJob = viewModelScope.launch {
-            while (true) {
-                delay(1000L)
-                val curr = _liveState.value
-                if (!curr.isActive || curr.isPaused) break
-                val next = curr.elapsedSeconds + 1
-                _liveState.update { it.copy(elapsedSeconds = next) }
-                if (next % 10 == 0) {
-                    val accent = preferencesRepository.appearanceSettings.first().effectiveSeedArgb
-                    workoutLiveUpdateManager.showOrUpdate(curr.type, next, isPaused = false, accentColorArgb = accent)
-                }
-            }
+    fun saveBodyProfile(weightKg: Float, heightCm: Float) {
+        viewModelScope.launch {
+            preferencesRepository.setUserWeightKg(weightKg)
+            preferencesRepository.setUserHeightCm(heightCm)
         }
     }
 
@@ -147,7 +119,9 @@ class WorkoutsViewModel @Inject constructor(
         calories: Int?,
         notes: String,
         imagePaths: List<String>,
-        date: LocalDate = LocalDate.now()
+        date: LocalDate = LocalDate.now(),
+        routePointsJson: String = "",
+        avgPaceMinPerKm: Double? = null
     ) {
         viewModelScope.launch {
             workoutRepository.logWorkout(
@@ -158,7 +132,9 @@ class WorkoutsViewModel @Inject constructor(
                 calories = calories,
                 notes = notes,
                 imagePaths = imagePaths,
-                date = date
+                date = date,
+                routePointsJson = routePointsJson,
+                avgPaceMinPerKm = avgPaceMinPerKm
             )
         }
     }
@@ -170,9 +146,4 @@ class WorkoutsViewModel @Inject constructor(
     }
 
     suspend fun importImage(uri: Uri): String? = workoutRepository.importImage(uri)
-
-    override fun onCleared() {
-        liveTickerJob?.cancel()
-        super.onCleared()
-    }
 }

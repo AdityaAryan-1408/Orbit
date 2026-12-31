@@ -17,6 +17,7 @@ import com.orbit.app.R
 import com.orbit.app.core.alarm.OrbitNotificationChannels
 import com.orbit.app.core.database.WorkoutType
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,19 +28,14 @@ class WorkoutLiveUpdateManager @Inject constructor(
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    fun showOrUpdate(
+    fun buildNotification(
         type: WorkoutType,
         elapsedSeconds: Int,
         isPaused: Boolean,
-        accentColorArgb: Long
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-
+        accentColorArgb: Long,
+        distanceKm: Double = 0.0,
+        calories: Int = 0
+    ): Notification {
         OrbitNotificationChannels.ensureChannels(context)
         val startBaseMs = System.currentTimeMillis() - elapsedSeconds * 1000L
 
@@ -73,18 +69,23 @@ class WorkoutLiveUpdateManager @Inject constructor(
 
         val toggleLabel = if (isPaused) "Resume" else "Pause"
         val title = if (isPaused) "${type.label} • Paused" else type.label
-        val body = if (isPaused) {
-            "${formatMmSs(elapsedSeconds)} elapsed"
-        } else {
-            "Live workout in progress"
+        val metricsText = buildString {
+            if (distanceKm >= 0.01) {
+                append(String.format(Locale.US, "%.2f km", distanceKm))
+            } else {
+                append("GPS active")
+            }
+            if (calories > 0) append(" • $calories kcal")
         }
+        val body = if (isPaused) "${formatMmSs(elapsedSeconds)} • $metricsText" else metricsText
 
-        val notification = if (Build.VERSION.SDK_INT >= 36) {
+        return if (Build.VERSION.SDK_INT >= 36) {
             buildApi36Notification(
                 title = title,
                 body = body,
                 type = type,
                 elapsedSeconds = elapsedSeconds,
+                distanceKm = distanceKm,
                 startBaseMs = startBaseMs,
                 isPaused = isPaused,
                 accentColorArgb = accentColorArgb,
@@ -117,8 +118,26 @@ class WorkoutLiveUpdateManager @Inject constructor(
                 .addAction(0, "Finish", finishIntent)
                 .build()
         }
+    }
 
-        notificationManager.notify(LIVE_NOTIFICATION_ID, notification)
+    fun showOrUpdate(
+        type: WorkoutType,
+        elapsedSeconds: Int,
+        isPaused: Boolean,
+        accentColorArgb: Long,
+        distanceKm: Double = 0.0,
+        calories: Int = 0
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        notificationManager.notify(
+            LIVE_NOTIFICATION_ID,
+            buildNotification(type, elapsedSeconds, isPaused, accentColorArgb, distanceKm, calories)
+        )
     }
 
     @SuppressLint("NewApi")
@@ -127,6 +146,7 @@ class WorkoutLiveUpdateManager @Inject constructor(
         body: String,
         type: WorkoutType,
         elapsedSeconds: Int,
+        distanceKm: Double,
         startBaseMs: Long,
         isPaused: Boolean,
         accentColorArgb: Long,
@@ -136,7 +156,11 @@ class WorkoutLiveUpdateManager @Inject constructor(
         finishIntent: PendingIntent
     ): Notification {
         val mins = (elapsedSeconds / 60).coerceAtLeast(0)
-        val chipText = if (isPaused) "Paused" else "${type.label.take(4)} ${mins}m"
+        val chipText = when {
+            isPaused -> "Paused"
+            distanceKm >= 0.1 -> String.format(Locale.US, "%.1fkm", distanceKm)
+            else -> "${type.label.take(4)} ${mins}m"
+        }
 
         val toggleAction = Notification.Action.Builder(
             Icon.createWithResource(context, R.drawable.ic_launcher_foreground),

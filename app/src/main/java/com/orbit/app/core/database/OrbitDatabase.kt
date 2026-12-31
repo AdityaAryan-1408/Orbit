@@ -76,7 +76,7 @@ class OrbitTypeConverters {
         FocusSessionEntity::class,
         WorkoutEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 @TypeConverters(OrbitTypeConverters::class)

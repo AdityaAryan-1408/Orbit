@@ -254,16 +254,31 @@ fun OrbitRootScaffold(
                 composable<OrbitRoute.Workouts> {
                     val workouts by workoutsViewModel.workouts.collectAsStateWithLifecycle()
                     val stats by workoutsViewModel.stats.collectAsStateWithLifecycle()
+                    val weightKg by workoutsViewModel.userWeightKg.collectAsStateWithLifecycle()
+                    val heightCm by workoutsViewModel.userHeightCm.collectAsStateWithLifecycle()
                     WorkoutsScreen(
                         workouts = workouts,
                         stats = stats,
                         liveState = liveWorkoutState,
+                        userWeightKg = weightKg,
+                        userHeightCm = heightCm,
+                        onSaveBodyProfile = workoutsViewModel::saveBodyProfile,
                         onStartLiveWorkout = workoutsViewModel::startLiveWorkout,
                         onToggleLivePause = workoutsViewModel::toggleLivePause,
                         onFinishLiveWorkout = workoutsViewModel::finishLiveWorkout,
                         onConsumeFinishedDraft = workoutsViewModel::consumeFinishedDraft,
-                        onLogWorkout = { type, title, duration, distance, calories, notes, images ->
-                            workoutsViewModel.logWorkout(type, title, duration, distance, calories, notes, images)
+                        onLogWorkout = { type, title, duration, distance, calories, notes, images, routeJson, pace ->
+                            workoutsViewModel.logWorkout(
+                                type = type,
+                                title = title,
+                                durationMinutes = duration,
+                                distanceKm = distance,
+                                calories = calories,
+                                notes = notes,
+                                imagePaths = images,
+                                routePointsJson = routeJson,
+                                avgPaceMinPerKm = pace
+                            )
                         },
                         onDeleteWorkout = workoutsViewModel::deleteWorkout,
                         onImportImage = workoutsViewModel::importImage

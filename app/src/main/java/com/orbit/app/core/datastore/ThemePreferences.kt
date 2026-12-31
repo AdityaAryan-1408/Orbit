@@ -63,7 +63,9 @@ data class AppearanceSettings(
     val customFocusTags: Set<String> = setOf("Deep Work", "Writing", "Study", "Reading"),
     val distractingPackages: Set<String> = emptySet(),
     val customBackdropPath: String? = null,
-    val pureOledDark: Boolean = false
+    val pureOledDark: Boolean = false,
+    val userWeightKg: Float = 70f,
+    val userHeightCm: Float = 170f
 ) {
     val effectiveSeedArgb: Long
         get() = customAccentArgb ?: OrbitAccents.byId(accentId).seedColorArgb

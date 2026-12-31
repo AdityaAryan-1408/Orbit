@@ -79,6 +79,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.haze)
+    implementation(libs.osmdroid)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
 
